@@ -17,7 +17,7 @@
 | RustDesk 客户端 | **1.5.x**（实测 1.5.3 派生版） | [官方 releases](https://github.com/rustdesk/rustdesk/releases)；策略通道见客户端 `src/hbbs_http/sync.rs` |
 | 本仓 API | master（基线 upstream `c5687e1` 之上追加 11 个提交） | 本仓；Go **1.22** / gin 1.9.0 / gorm 1.25.7 |
 | 管理端前端 | `rustdesk-api-web` **v1.2.0**（`3998c2a`，2025-08-31） | [lejianwen/rustdesk-api-web](https://github.com/lejianwen/rustdesk-api-web)；构建用 Node **22** |
-| 部署包 | `strategy.8`（tar.gz / deb） | 构建产物不进 git，见下文「四、快速链接」 |
+| 部署包 | `strategy.8`（tar.gz / deb） | 构建产物不进 git，见下文「二、快速链接」 |
 | 数据库 | SQLite（`gorm.type: sqlite`） | 也可切 MySQL，见上游配置说明 |
 
 ---
@@ -66,7 +66,7 @@
 
 ### 3.3 接口一览
 
-`GET  /api/admin/strategy/config`、`POST setConfig`、`GET list`、`POST create` / `update` / `delete`、`POST link` / `unlink`、`GET preview/:id`、`GET /api/admin/access/rule/:id`、`POST /api/admin/access/save`、`GET /api/admin/access/alarms`，共 13 个。详细字段见 [`docs/strategy-sync.md`](docs/strategy-sync.md)。
+`GET /api/admin/strategy/config`、`POST setConfig`、`GET list`、`POST create` / `update` / `delete`、`POST link` / `unlink`、`GET preview/:id`、`GET /api/admin/access/rule/:id`、`POST /api/admin/access/save`、`GET /api/admin/access/alarms`，共 13 个。详细字段见 [`docs/strategy-sync.md`](docs/strategy-sync.md)。
 
 ### 3.4 界面
 
@@ -100,8 +100,9 @@ cd rustdesk-api-strategy
 # 2. 安装（自动备份旧二进制与数据库）
 DEST_DIR=/opt/rustdesk-api SERVICE=rustdesk-api ./install.sh ./apimain
 
-# 3. 管理端菜单（可选，装过就跳过）
-/opt/rustdesk-api/resources/install-admin-frontend.sh /root/admin-frontend.tgz
+# 3. 管理端菜单（可选，装过就跳过）——在本仓的 deploy/admin-frontend/ 目录下执行
+git clone https://github.com/LiuHuanghai928/rustdesk-api.git /root/rd-api-src
+/root/rd-api-src/deploy/admin-frontend/install-admin-frontend.sh /root/admin-frontend.tgz
 ```
 
 ### 4.3 验证
@@ -118,8 +119,8 @@ curl -s http://127.0.0.1:21114/api/version     # 确认进程已换新
 ### 4.4 回滚
 
 ```bash
-cd /opt/rustdesk-api && ./rollback.sh                 # 服务端二进制 + 数据库
-cd /opt/rustdesk-api/resources && ./rollback-admin-frontend.sh   # 管理端前端
+cd /opt/rustdesk-api && ./rollback.sh                              # 服务端二进制 + 数据库
+cd /opt/rustdesk-api/resources && ./rollback-admin-frontend.sh     # 管理端前端
 ```
 
 ---
