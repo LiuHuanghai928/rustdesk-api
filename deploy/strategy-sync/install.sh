@@ -44,6 +44,14 @@ if id rustdesk-api >/dev/null 2>&1; then
   chown rustdesk-api:rustdesk-api "$DEST_BIN" 2>/dev/null || true
 fi
 
+# 配置页面（策略/访问控制），随包一起装上，无需改前端
+UI_SRC="$(cd "$(dirname "$0")" && pwd)/strategy.html"
+if [ -f "$UI_SRC" ]; then
+  mkdir -p "$DEST_DIR/resources/admin"
+  install -m 0644 "$UI_SRC" "$DEST_DIR/resources/admin/strategy.html"
+  echo "    配置页面已安装: http://<服务器地址>:21114/_admin/strategy.html"
+fi
+
 echo "[4/5] 启动服务"
 if has_systemd; then
   systemctl start "$SERVICE"
