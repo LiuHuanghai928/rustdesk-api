@@ -1,4 +1,4 @@
-# RustDesk API · 自建服务端管理端（English）
+# RustDesk API · Self-hosted server & admin console
 
 This repository provides the **API service and admin console** for a self-hosted RustDesk server. It adds two capabilities that are otherwise paid-only, without buying a license and without patching the client:
 
