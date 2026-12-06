@@ -2,6 +2,10 @@
 
 目标：在不购买 Pro、不修改客户端的前提下，用官方客户端已有的策略通道补齐两项能力。
 
+发布包：**1.1.16-strategy9** — <https://github.com/LiuHuanghai928/rustdesk-api/releases/tag/v1.1.16-strategy9>
+（完整包 `rustdesk-api-strategy-1.1.16-strategy9-linux-amd64.tar.gz` 内已带本文档、安装脚本与 `strategy.html`；
+其余多架构包、deb/rpm 的差别见仓库 README 4.1）
+
 ## 1. 能力来源
 
 客户端（1.5.x 派生版）内置 `src/hbbs_http/sync.rs`：
@@ -83,10 +87,17 @@ deploy/
 
 部署顺序：
 
-1. 服务端：`tar xzf rustdesk-api-strategy-*.tar.gz && cd rustdesk-api-strategy && DEST_DIR=/opt/rustdesk-api SERVICE=rustdesk-api ./install.sh ./apimain`
-2. 管理端菜单（可选）：构建前端产物 `admin-frontend.tgz` 后，在 `deploy/admin-frontend/` 下执行 `./install-admin-frontend.sh /path/admin-frontend.tgz`
-3. 校验：`curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:21114/_admin/` 与 `/_admin/strategy.html` 均为 200；后台打开「系统设置 → 策略同步」能列出设备。
-4. 回滚：`./rollback-admin-frontend.sh`（前端）、`./rollback.sh`（服务端）
+1. 取包（完整包，带脚本与页面）：
+
+```bash
+curl -LO https://github.com/LiuHuanghai928/rustdesk-api/releases/download/v1.1.16-strategy9/rustdesk-api-strategy-1.1.16-strategy9-linux-amd64.tar.gz
+sha256sum rustdesk-api-strategy-1.1.16-strategy9-linux-amd64.tar.gz   # 47847fb6…e55c8b94
+```
+
+2. 服务端：`tar xzf rustdesk-api-strategy-*.tar.gz && cd rustdesk-api-strategy && DEST_DIR=/opt/rustdesk-api SERVICE=rustdesk-api ./install.sh ./apimain`
+3. 管理端菜单：构建前端产物 `admin-frontend.tgz` 后，在本目录执行 `./install-admin-frontend.sh /path/admin-frontend.tgz`（包内不含该 tgz）
+4. 校验：`curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:21114/_admin/` 与 `/_admin/strategy.html` 均为 200；后台打开「系统设置 → 策略同步」能列出设备。
+5. 回滚：`./rollback-admin-frontend.sh`（前端）、`./rollback.sh`（服务端）
 
 ## 9. 已知边界
 
@@ -94,4 +105,5 @@ deploy/
 - `id-whitelist` 超 200 个 ID 时本轮放弃下发。
 - 未登录设备（MUST_LOGIN=N）也会收到全局默认策略，但不入库 peers。
 - 管理端前端为上游 `rustdesk-api-web` 编译产物，升级上游版本后需重新 `git apply` 补丁并重建。
+- CI 里的 `linux-*.tar.gz` 与 `rustdesk-api-server_*.deb` 带的是上游原版前端，**没有策略菜单**，需自行补 `strategy.html` 与前端补丁。
 - Pro 仍独有的能力：设备分组下发 UI 的原生实现、告警推送、策略模板市场、客户端 lock 级强制。
