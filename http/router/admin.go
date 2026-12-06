@@ -50,6 +50,7 @@ func Init(g *gin.Engine) {
 
 	RustdeskCmdBind(adg)
 	DeviceGroupBind(adg)
+	StrategyBind(adg)
 	//访问静态文件
 	//g.StaticFS("/upload", http.Dir(global.Config.Gin.ResourcesPath+"/upload"))
 }
@@ -103,6 +104,26 @@ func GroupBind(rg *gin.RouterGroup) {
 		aR.POST("/create", cont.Create)
 		aR.POST("/update", cont.Update)
 		aR.POST("/delete", cont.Delete)
+	}
+}
+
+func StrategyBind(rg *gin.RouterGroup) {
+	sR := rg.Group("/strategy").Use(middleware.AdminPrivilege())
+	{
+		cont := &admin.Strategy{}
+		sR.GET("/list", cont.List)
+		sR.GET("/detail/:id", cont.Detail)
+		sR.POST("/create", cont.Create)
+		sR.POST("/update", cont.Update)
+		sR.POST("/delete", cont.Delete)
+		sR.POST("/link", cont.Link)
+		sR.POST("/unlink", cont.Unlink)
+		sR.GET("/preview/:id", cont.Preview)
+		sR.GET("/config", cont.Config)
+		sR.POST("/setConfig", cont.SetConfig)
+		sR.GET("/alarms", cont.Alarms)
+		sR.GET("/rule/:id", cont.Rule)
+		sR.POST("/saveRule", cont.SaveRule)
 	}
 }
 
