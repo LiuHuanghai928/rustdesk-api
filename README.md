@@ -359,7 +359,8 @@ deploy/admin-frontend/
   README.md  web.patch                       菜单集成说明 / 前端补丁
   views/strategy/index.vue                   新增页面组件
   install-admin-frontend.sh  rollback-admin-frontend.sh
-.github/workflows/build-deb-rpm.yml          CI：出完整包 tar.gz / deb / rpm\.github/workflows/build.yml                   CI：多架构 tar.gz / zip / deb
+.github/workflows/build-deb-rpm.yml          CI：出完整包 tar.gz / deb / rpm
+.github/workflows/build.yml                  CI：多架构 tar.gz / zip / deb
 ```
 
 ---
@@ -384,7 +385,7 @@ deploy/admin-frontend/
 - 用户与设备管理、地址簿、设备分组与标签
 - 登录体系：账号密码 / OAuth / LDAP，`MUST_LOGIN=Y` 时可强制先登录再发起连接
 - 连接日志、文件传输日志、告警列表
-- Web Client、Swift 接口文档
+- Web Client、Swagger 接口文档
 
 入口与文档：
 
