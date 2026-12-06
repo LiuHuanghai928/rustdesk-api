@@ -1,335 +1,128 @@
-# RustDesk API
+# RustDesk API · 自建服务端管理端（English）
 
-This project implements the RustDesk API using Go, and includes both a web UI and web client. RustDesk is a remote
-desktop software that provides self-hosted solutions.
+This repository provides the **API service and admin console** for a self-hosted RustDesk server. It adds two capabilities that are otherwise paid-only, without buying a license and without patching the client:
 
-<div align=center>
-<img src="https://img.shields.io/badge/golang-1.22-blue"/>
-<img src="https://img.shields.io/badge/gin-v1.9.0-lightBlue"/>
-<img src="https://img.shields.io/badge/gorm-v1.25.7-green"/>
-<img src="https://img.shields.io/badge/swag-v1.16.3-yellow"/>
-<img src="https://goreportcard.com/badge/github.com/lejianwen/rustdesk-api/v2"/>
-<img src="https://github.com/lejianwen/rustdesk-api/actions/workflows/build.yml/badge.svg"/>
-</div>
+- **Policy sync** — the console pushes `config_options`; the client applies them within 15s and gets re-applied continuously.
+- **Per-device access control** — allow-lists per account / device, enforced at connection time, denials recorded as alarms.
 
-## Better used with [lejianwen/rustdesk-server].
-> [lejianwen/rustdesk-server] is a fork of the official RustDesk Server repository.
-> 1. Solves the API connection timeout issue.
-> 2. Can enforce login before initiating a connection.
-> 3. Supports client websocket.
+两者都在后台左侧菜单「系统设置 → 策略同步」里操作，无需 curl。
 
+---
 
-# Features
+## Versions
 
-- PC API
-    - Personal API
-    - Login
-    - Address Book
-    - Groups
-    - Authorized login, 
-      - supports `GitHub`, `Google` and `OIDC` login, 
-      - supports `web admin` authorized login, 
-      - supports LDAP(test AD and openladp) if API Server config
-    - i18n
-- Web Admin
-    - User Management
-    - Device Management
-    - Address Book Management
-    - Tag Management
-    - Group Management
-    - OAuth Management
-    - LDAP Config by config file or ENV
-    - Login Logs
-    - Connection Logs
-    - File Transfer Logs
-    - Quick access to web client
-    - i18n
-    - Share to guest by web client
-    - Server control (some simple official commands [WIKI](https://github.com/lejianwen/rustdesk-api/wiki/Rustdesk-Command))
-- Web Client
-    - Automatically obtain API server
-    - Automatically obtain ID server and KEY
-    - Automatically obtain address book
-    - Visitors are remotely to the device via a temporary sharing link
-- CLI
-    - Reset admin password
+| Component | Version | Notes |
+| --- | --- | --- |
+| `apimain` (this repo) | master | Go 1.22 / gin 1.9.0 / gorm 1.25.7, static single binary |
+| Admin frontend | baseline v1.2.0 + patch in this repo | built with Node 22 |
+| RustDesk server (hbbs/hbbr) | 1.1.16 | the version this API is tested against |
+| RustDesk client | 1.5.x | required for the `strategy` field in heartbeat responses |
+| Database | SQLite | MySQL supported by switching `gorm` |
+| Release | 1.1.16-strategy9 | 11 assets, see below |
 
-## Overview
+---
 
-### API Service
-Basic implementation of the PC client's primary interfaces.Supports the Personal version api, which can be enabled by configuring the `rustdesk.personal` file or the `RUSTDESK_API_RUSTDESK_PERSONAL` environment variable.
+## Packages
 
-<table>
-    <tr>
-      <td width="50%" align="center" colspan="2"><b>Login</b></td>
-    </tr>
-    <tr>
-        <td width="50%" align="center" colspan="2"><img src="docs/en_img/pc_login.png"></td>
-    </tr>
-     <tr>
-      <td width="50%" align="center"><b>Address Book</b></td>
-      <td width="50%" align="center"><b>Groups</b></td>
-    </tr>
-    <tr>
-        <td width="50%" align="center"><img src="docs/en_img/pc_ab.png"></td>
-        <td width="50%" align="center"><img src="docs/en_img/pc_gr.png"></td>
-    </tr>
-</table>
+Release page: <https://github.com/LiuHuanghai928/rustdesk-api/releases/tag/v1.1.16-strategy9>
 
-### Web Admin
+| Asset | Purpose |
+| --- | --- |
+| `rustdesk-api-strategy-1.1.16-strategy9-linux-amd64.tar.gz` | **recommended**: `apimain` + install/rollback scripts + `strategy.html` + docs |
+| `rustdesk-api_1.1.16_amd64.deb`, `rustdesk-api-1.1.16-1.x86_64.rpm` | system packages, install to `/opt/rustdesk-api` |
+| `linux-amd64/arm64/armv7l.tar.gz`, `windows-amd64.zip` | plain layout, **frontend is the base build without the policy menu** |
+| `rustdesk-api-server_1.1.16-strategy9_{amd64,arm64,armhf}.deb` | same as above, Debian naming |
+| `SHA256SUMS` | checksums for the three full packages |
 
-* The frontend and backend are separated to provide a user-friendly management interface, primarily for managing and
-displaying data.Frontend code is available at [rustdesk-api-web](https://github.com/lejianwen/rustdesk-api-web)
-
-* Admin panel URL: `http://<your server[:port]>/_admin/`
-* For the initial installation, the admin username is `admin`, and the password will be printed in the console. You can change the password via the [command line](#CLI).
-
-  ![img.png](./docs/init_admin_pwd.png)
-
-
-1. Admin interface:
-   ![web_admin](docs/en_img/web_admin.png)
-2. Regular user interface:
-   ![web_user](docs/en_img/web_admin_user.png)
-
-3. Each user can have multiple address books, which can also be shared with other users.
-4. Groups can be customized for easy management. Currently, two types are supported: `shared group` and `regular group`.
-5. You can directly launch the client or open the web client for convenience; you can also share it with guests, who can remotely access the device via the web client.
-6. OAuth support: Currently, `GitHub`, `Google` and `OIDC`  are supported. You need to create an `OAuth App` and configure it in
-   the admin panel.
-    - For `Google` and `Github`, you don't need to fill the `Issuer` and `Scpoes`
-    - For `OIDC`, you must set the `Issuer`. And `Scopes` is optional which default is `openid,email,profile`, please make sure this `Oauth App` can access `sub`, `email` and `preferred_username`
-    - Create a `GitHub OAuth App`
-      at `Settings` -> `Developer settings` -> `OAuth Apps` -> `New OAuth App` [here](https://github.com/settings/developers).
-    - Set the `Authorization callback URL` to `http://<your server[:port]>/api/oidc/callback`,
-      e.g., `http://127.0.0.1:21114/api/oidc/callback`.
-   
-7. Login logs
-8. Connection logs
-9. File transfer logs
-10. Server control
-  - `Simple mode`, some simple commands have been GUI-ized and can be executed directly in the backend
-    ![rustdesk_command_simple](./docs/en_img/rustdesk_command_simple.png)
-
-  - `Advanced mode`, commands can be executed directly in the backend
-    * Official commands can be used
-    * Custom commands can be added
-    * Custom commands can be executed
-
-11. **LDAP Support**, When you setup the LDAP(test for OpenLDAP and AD), you can login with the LDAP's user. https://github.com/lejianwen/rustdesk-api/issues/114 , if LDAP fail fallback local user
-  
-### Web Client:
-
-1. If you're already logged into the admin panel, the web client will log in automatically.
-2. If you're not logged in, simply click the login button in the top right corner, and the API server will be
-   pre-configured.
-3. After logging in, the ID server and key will be automatically synced.
-4. The address book will also be automatically saved to the web client for convenient use.
-
-### Automated Documentation : API documentation is generated using Swag, making it easier for developers to understand and use the API.
-
-1. Admin panel docs: `<your server[:port]>/admin/swagger/index.html`
-2. PC client docs: `<your server[:port]>/swagger/index.html`
-   ![api_swag](docs/api_swag.png)
-
-### CLI
 ```bash
-# help
-./apimain -h
+curl -LO https://github.com/LiuHuanghai928/rustdesk-api/releases/download/v1.1.16-strategy9/rustdesk-api-strategy-1.1.16-strategy9-linux-amd64.tar.gz
+curl -LO https://github.com/LiuHuanghai928/rustdesk-api/releases/download/v1.1.16-strategy9/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
 ```
 
-#### Reset admin password
+Expected: `47847fb6bd87f05dba84d42b5f78f478afe1390e6ebb00fb9eced5e4e55c8b94`
+
+---
+
+## Install / upgrade
+
+Two mutually exclusive paths:
+
+- **Fresh install** — create `/opt/rustdesk-api/{conf,data,resources}`, write `conf/config.yaml`, start once to capture the initial admin password, register a systemd unit, then drop in `apimain` and `strategy.html`. Full steps: `README.md` section 4.2.
+- **Upgrade an existing deployment** — backup, then:
+
 ```bash
-./apimain reset-admin-pwd <pwd>
+cd /root && tar xzf rustdesk-api-strategy-1.1.16-strategy9-linux-amd64.tar.gz
+cd rustdesk-api-strategy
+DEST_DIR=/opt/rustdesk-api SERVICE=rustdesk-api ./install.sh ./apimain
 ```
 
-## Installation and Setup
+`install.sh` backs up the old `apimain` and database, replaces the binary, installs `strategy.html`, restarts and self-checks. It never touches `conf/config.yaml` or `data/`.
 
-### Configuration
+The frontend bundle `admin-frontend.tgz` is **not shipped in any release package**; build it from `deploy/admin-frontend/` (Node 22) or repack it from a deployed host, then run `./install-admin-frontend.sh /root/admin-frontend.tgz`.
 
-* [Config File](./conf/config.yaml)
-* Modify the configuration in `conf/config.yaml`. 
-* If `gorm.type` is set to `sqlite`, MySQL-related configurations are not required.
-* Language support: `en` and `zh-CN` are supported. The default is `zh-CN`.
+Verify:
 
-
-### Environment Variables
-The environment variables correspond one-to-one with the configurations in the `conf/config.yaml` file. The prefix for variable names is `RUSTDESK_API`.
-The table below does not list all configurations. Please refer to the configurations in `conf/config.yaml`.
-
-| Variable Name                                          | Description                                                                                                                                         | Example                       |
-|--------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------|
-| TZ                                                     | timezone                                                                                                                                            | Asia/Shanghai                 |
-| RUSTDESK_API_LANG                                      | Language                                                                                                                                            | `en`,`zh-CN`                  |
-| RUSTDESK_API_APP_WEB_CLIENT                            | web client on/off; 1: on, 0 off, default: 1                                                                                                         | 1                             |
-| RUSTDESK_API_APP_REGISTER                              | register enable; `true`, `false`; default:`false`                                                                                                   | `false`                       |
-| RUSTDESK_API_APP_SHOW_SWAGGER                          | swagger visible; 1: yes, 0: no; default: 0                                                                                                          | `0`                           |
-| RUSTDESK_API_APP_TOKEN_EXPIRE                          | token expire duration                                                                                                                               | `168h`                        |
-| RUSTDESK_API_APP_DISABLE_PWD_LOGIN                     | disable password login                                                                                                                              | `false`                       |
-| RUSTDESK_API_APP_REGISTER_STATUS                       | register user default status ; 1 enabled , 2 disabled ; default 1                                                                                   | `1`                           |
-| RUSTDESK_API_APP_CAPTCHA_THRESHOLD                     | captcha threshold; -1 disabled, 0 always enable, >0 threshold  ;default `3`                                                                         | `3`                           |
-| RUSTDESK_API_APP_BAN_THRESHOLD                         | ban ip threshold; 0 disabled, >0 threshold ; default `0`                                                                                            | `0`                           |
-| ----- ADMIN Configuration-----                         | ----------                                                                                                                                          | ----------                    |
-| RUSTDESK_API_ADMIN_TITLE                               | Admin Title                                                                                                                                         | `RustDesk Api Admin`          |
-| RUSTDESK_API_ADMIN_HELLO                               | Admin welcome message, you can use `html`                                                                                                           |                               |
-| RUSTDESK_API_ADMIN_HELLO_FILE                          | Admin welcome message file,<br>will override `RUSTDESK_API_ADMIN_HELLO`                                                                             | `./conf/admin/hello.html`     |
-| ----- GIN Configuration -----                          | ---------------------------------------                                                                                                             | ----------------------------- |
-| RUSTDESK_API_GIN_TRUST_PROXY                           | Trusted proxy IPs, separated by commas.                                                                                                             | 192.168.1.2,192.168.1.3       |
-| ----- GORM Configuration -----                         | ---------------------------------------                                                                                                             | ----------------------------- |
-| RUSTDESK_API_GORM_TYPE                                 | Database type (`sqlite` or `mysql`). Default is `sqlite`.                                                                                           | sqlite                        |
-| RUSTDESK_API_GORM_MAX_IDLE_CONNS                       | Maximum idle connections                                                                                                                            | 10                            |
-| RUSTDESK_API_GORM_MAX_OPEN_CONNS                       | Maximum open connections                                                                                                                            | 100                           |
-| RUSTDESK_API_RUSTDESK_PERSONAL                         | Open Personal Api 1:Enable,0:Disable                                                                                                                | 1                             |
-| ----- MYSQL Configuration -----                        | ---------------------------------------                                                                                                             | ----------------------------- |
-| RUSTDESK_API_MYSQL_USERNAME                            | MySQL username                                                                                                                                      | root                          |
-| RUSTDESK_API_MYSQL_PASSWORD                            | MySQL password                                                                                                                                      | 111111                        |
-| RUSTDESK_API_MYSQL_ADDR                                | MySQL address                                                                                                                                       | 192.168.1.66:3306             |
-| RUSTDESK_API_MYSQL_DBNAME                              | MySQL database name                                                                                                                                 | rustdesk                      |
-| RUSTDESK_API_MYSQL_TLS                             | Whether to enable TLS, optional values: `true`, `false`, `skip-verify`, `custom` | `false`                       |
-| ----- RUSTDESK Configuration -----                     | ---------------------------------------                                                                                                             | ----------------------------- |
-| RUSTDESK_API_RUSTDESK_ID_SERVER                        | Rustdesk ID server address                                                                                                                          | 192.168.1.66:21116            |
-| RUSTDESK_API_RUSTDESK_RELAY_SERVER                     | Rustdesk relay server address                                                                                                                       | 192.168.1.66:21117            |
-| RUSTDESK_API_RUSTDESK_API_SERVER                       | Rustdesk API server address                                                                                                                         | http://192.168.1.66:21114     |
-| RUSTDESK_API_RUSTDESK_KEY                              | Rustdesk key                                                                                                                                        | 123456789                     |
-| RUSTDESK_API_RUSTDESK_KEY_FILE                         | Rustdesk key file                                                                                                                                   | `./conf/data/id_ed25519.pub`  |
-| RUSTDESK_API_RUSTDESK<br/>_WEBCLIENT_MAGIC_QUERYONLINE | New online query method is enabled in the web client v2; '1': Enabled, '0': Disabled, not enabled by default                                        | `0`                           |
-| RUSTDESK_API_RUSTDESK_WS_HOST                          | Custom Websocket Host                                                                                                                               | `wss://192.168.1.123:1234`    |
-| ---- PROXY -----                                       | ---------------                                                                                                                                     | ----------                    |
-| RUSTDESK_API_PROXY_ENABLE                              | proxy_enable :`false`, `true`                                                                                                                       | `false`                       |
-| RUSTDESK_API_PROXY_HOST                                | proxy_host                                                                                                                                          | `http://127.0.0.1:1080`       |
-| ----JWT----                                            | --------                                                                                                                                            | --------                      |
-| RUSTDESK_API_JWT_KEY                                   | Custom JWT KEY, if empty JWT is not enabled.<br/>If `MUST_LOGIN` from `lejianwen/rustdesk-server` is not used, it is recommended to leave it empty. |                               |
-| RUSTDESK_API_JWT_EXPIRE_DURATION                       | JWT expire duration                                                                                                                                 | `168h`                        |
-
-### Installation Steps
-
-#### Running via Docker
-
-1. Run directly with Docker. Configuration can be modified by mounting the config file `/app/conf/config.yaml`, or by
-   using environment variables to override settings.
-    
-    ```bash
-    docker run -d --name rustdesk-api -p 21114:21114 \
-    -v /data/rustdesk/api:/app/data \
-    -e RUSTDESK_API_LANG=en \
-    -e RUSTDESK_API_RUSTDESK_ID_SERVER=192.168.1.66:21116 \
-    -e RUSTDESK_API_RUSTDESK_RELAY_SERVER=192.168.1.66:21117 \
-    -e RUSTDESK_API_RUSTDESK_API_SERVER=http://192.168.1.66:21114 \
-    -e RUSTDESK_API_RUSTDESK_KEY=abc123456 \
-    lejianwen/rustdesk-api
-    ```
-
-2. Using `docker-compose`,look [WIKI](https://github.com/lejianwen/rustdesk-api/wiki)
-
-#### Running from Release
-
-Download the release from [release](https://github.com/lejianwen/rustdesk-api/releases).
-
-#### Source Installation
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/lejianwen/rustdesk-api.git
-   cd rustdesk-api
-   ```
-
-2. Install dependencies:
-
-    ```bash
-    go mod tidy
-    # Install Swag if you need to generate documentation; otherwise, you can skip this step
-    go install github.com/swaggo/swag/cmd/swag@latest
-    ```
-
-3. Build the admin front-end (the front-end code is
-   in [rustdesk-api-web](https://github.com/lejianwen/rustdesk-api-web)):
-   ```bash
-   cd resources
-   mkdir -p admin
-   git clone https://github.com/lejianwen/rustdesk-api-web
-   cd rustdesk-api-web
-   npm install
-   npm run build
-   cp -ar dist/* ../admin/
-   ```
-
-4. Run:
-    ```bash
-    # Run directly
-   go run cmd/apimain.go
-   # Or generate and run the API using generate_api.go
-   go generate generate_api.go
-   ```
-   > **Note:** When using `go run` or the compiled binary, the `conf` and `resources`
-   > directories must exist relative to the current working directory. If you run
-   > the program from another location, specify absolute paths with `-c` and the
-   > `RUSTDESK_API_GIN_RESOURCES_PATH` environment variable. Example:
-   > ```bash
-   > RUSTDESK_API_GIN_RESOURCES_PATH=/opt/rustdesk-api/resources ./apimain -c /opt/rustdesk-api/conf/config.yaml
-   > ```
-
-5. To compile, change to the project root directory. For Windows, run `build.bat`, and for Linux, run `build.sh`. After
-   compiling, the corresponding executables will be generated in the `release` directory. Run the compiled executables
-   directly.
-
-6. Open your browser and visit `http://<your server[:port]>/_admin/`, with default credentials `admin admin`. Please
-   change the password promptly.
-
-#### Running with my forked server-s6 image
-
-- Connection timeout issue resolved
-- Can enforce login before initiating a connection
-- github https://github.com/lejianwen/rustdesk-server
-
-```yaml
- networks:
-   rustdesk-net:
-     external: false
- services:
-   rustdesk:
-     ports:
-       - 21114:21114
-       - 21115:21115
-       - 21116:21116
-       - 21116:21116/udp
-       - 21117:21117
-       - 21118:21118
-       - 21119:21119
-     image: lejianwen/rustdesk-server-s6:latest
-     environment:
-       - RELAY=<relay_server[:port]>
-       - ENCRYPTED_ONLY=1
-       - MUST_LOGIN=N
-       - TZ=Asia/Shanghai
-       - RUSTDESK_API_RUSTDESK_ID_SERVER=<id_server[:21116]>
-       - RUSTDESK_API_RUSTDESK_RELAY_SERVER=<relay_server[:21117]>
-       - RUSTDESK_API_RUSTDESK_API_SERVER=http://<api_server[:21114]>
-       - RUSTDESK_API_KEY_FILE=/data/id_ed25519.pub
-       - RUSTDESK_API_JWT_KEY=xxxxxx # jwt key
-     volumes:
-       - /data/rustdesk/server:/data
-       - /data/rustdesk/api:/app/data #将数据库挂载
-     networks:
-       - rustdesk-net
-     restart: unless-stopped
-       
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:21114/_admin/
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:21114/_admin/strategy.html
+curl -s http://127.0.0.1:21114/api/version
 ```
-## Others
 
-- [WIKI](https://github.com/lejianwen/rustdesk-api/wiki)
-- [Connection Timeout](https://github.com/lejianwen/rustdesk-api/issues/92)
-- [Change client ID](https://github.com/abdullah-erturk/RustDesk-ID-Changer)
-- [Web client source](https://hub.docker.com/r/keyurbhole/flutter_web_desk)
+---
 
-## Acknowledgements
+## Build
 
-Thanks to everyone who contributed!
+```bash
+go mod download && go mod tidy
+go build -trimpath -ldflags "-s -w" -o release/apimain cmd/apimain.go
 
-<a href="https://github.com/lejianwen/rustdesk-api/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=lejianwen/rustdesk-api" />
-</a>
+# static linux/amd64, same as the release artifact
+CGO_ENABLED=1 CC=musl-gcc CGO_LDFLAGS="-static" GOOS=linux GOARCH=amd64 \
+  go build -trimpath -ldflags "-s -w" -o release/apimain cmd/apimain.go
+```
 
-## Thanks for your support! If you find this project useful, please give it a ⭐️. Thank you!
+Frontend (Node 22):
 
+```bash
+git clone https://github.com/lejianwen/rustdesk-api-web.git    # baseline v1.2.0
+cd rustdesk-api-web
+git apply /path/to/deploy/admin-frontend/web.patch
+mkdir -p src/views/strategy
+cp /path/to/deploy/admin-frontend/views/strategy/index.vue src/views/strategy/index.vue
+npm i && NODE_ENV=production npm run build
+cd dist && tar czf admin-frontend.tgz .
+```
 
-[lejianwen/rustdesk-server]: https://github.com/lejianwen/rustdesk-server
+---
+
+## CI and releases
+
+| Workflow | Trigger | Output |
+| --- | --- | --- |
+| `build-deb-rpm.yml` | tag `v*` / manual | full tar.gz, `.deb`, `.rpm`, `SHA256SUMS` (4) |
+| `build.yml` | tag `v*.*.*` / manual | `linux-*` / `windows-*` archives + 3 debs (7) |
+
+Both fire on the same tag, so one release carries 11 assets.
+
+- Repository setting **Settings → Actions → General → Workflow permissions** must be **Read and write**, otherwise the release upload step fails with `Resource not accessible by integration`.
+- `build.yml` declares `permissions: contents: write` and only uploads to releases on tag refs.
+- Docker publishing is gated by the repository variable `ENABLE_DOCKER=true`; without Docker secrets the three docker jobs are skipped by design.
+
+---
+
+## Limitations
+
+- Policies do not lock the client settings UI; enforcement relies on continuous re-push.
+- `id-whitelist` is capped at 200 IDs per round.
+- Server address, `key`, `ice-servers`, TLS/WS switches, `2fa`, `bot`, `preset-*`, `enable-trusted-devices` are blocked client-side and cannot be pushed.
+- Archives and `rustdesk-api-server_*.deb` contain the base frontend without the policy menu.
+- Paid edition still has: native group policy UI, alarm push, lockdown-level enforcement.
+
+---
+
+## License
+
+MIT.
+
+中文说明见 [`README.md`](README.md)，方案细节见 [`docs/strategy-sync.md`](docs/strategy-sync.md)。
