@@ -1,51 +1,48 @@
-RustDesk API 策略同步 + 设备级访问控制（OSS 方案）
-======================================================
+# 策略同步 & 设备级访问控制 · 服务端安装包
+# ============================================
 
-适用：hbbs/hbbr 1.1.16 + 本仓 apimain（不买 Pro，不改客户端）
+本目录是「纯 OSS 补 Pro 能力」的服务端部分：不买 Pro、不改客户端，
+用官方客户端已有的心跳策略通道下发 config_options，并用 id-whitelist 做设备级访问控制。
 
-一、文件说明
-  apimain          改造后的可执行文件（linux/amd64）
-  strategy.html    策略/访问控制的 Web 配置页面（装到 resources/admin 下）
-  install.sh       安装（自动备份二进制+数据库，失败自动回滚）
-  rollback.sh      回滚
-  strategy-sync.md 接口与配置说明
+包内文件
+--------
+  apimain            改过的 RustDesk API 服务端二进制（linux/amd64）
+  install.sh         安装脚本：备份旧二进制与数据库 -> 换二进制 -> 装页面 -> 重启 -> 自检
+  rollback.sh        回滚二进制与数据库
+  strategy.html      策略配置页（单文件，原生 JS）
+  strategy-sync.md   方案说明（能力来源、下发键、合并顺序、验证用例）
+  admin-frontend.tgz 管理端前端产物（含左侧菜单「策略同步」），可选
 
-二、Web 配置页面
-  安装脚本会把 strategy.html 放到 /opt/rustdesk-api/resources/admin/strategy.html，
-  浏览器打开 http://<服务器地址>:21114/_admin/strategy.html
-  首次进入填管理端 api-token（就是调用 /api/admin 接口用的那个），会存在浏览器本地。
-  页面能力：策略增删改、绑定账号/设备分组/设备、设备访问控制（白名单）、告警列表、enforce/lazy 切换。
-
-三、安装
+快速安装
+--------
+  cd /root && tar xzf rustdesk-api-strategy-1.1.16-strategy.8-linux-amd64.tar.gz
+  cd rustdesk-api-strategy
   DEST_DIR=/opt/rustdesk-api SERVICE=rustdesk-api ./install.sh ./apimain
-  自检：curl -s http://127.0.0.1:21114/api/version
 
-四、管理接口（header 用 api-token: <管理token>）
-  GET  /api/admin/strategy/config         读取 mode / policy_version
-  POST /api/admin/strategy/setConfig      {"mode":"enforce|enforce|lazy"}
-  GET  /api/admin/strategy/list?page=1&page_size=20
-  POST /api/admin/strategy/create
-       {"name":"默认安全策略","is_default":1,"priority":0,
-        "config_options":{"access-mode":"full","enable-file-transfer":"N"}}
-  POST /api/admin/strategy/update         局部更新，未传字段保留原值
-  POST /api/admin/strategy/link           {"strategy_id":1,"target_type":"user|device_group|peer","target_ids":[2]}
-  POST /api/admin/strategy/unlink
-  GET  /api/admin/strategy/preview/7      预览设备 7 最终下发的 config_options
-  GET  /api/admin/access/rule/7           设备访问规则
-  POST /api/admin/access/save             {"target_peer_id":7,"allow_all":0,"allow_user_ids":[2],"allow_peer_ids":["123456789"]}
-  GET  /api/admin/access/alarms           告警列表（kind=10 即 id 白名单拦截）
+装完验证
+--------
+  systemctl status rustdesk-api --no-pager
+  curl -s http://127.0.0.1:21114/api/version
+  curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:21114/_admin/strategy.html
 
-五、生效机制
-  客户端每 15s POST /api/heartbeat，服务端在响应中带 strategy+modified_at；
-  客户端只在响应含 strategy 时落盘，策略里的键即最终值，缺失键回落内置默认。
-  enforce 模式（默认）每次心跳都下发，用户本地改配置 15s 内被回弹。
+两个入口，同一套页面
+--------------------
+1) 后台菜单（推荐）：http://<你的域名>:21114/_admin/#/  ->  左侧「系统设置」 -> 「策略同步」
+   需要先装 admin-frontend.tgz（见 deploy/admin-frontend/README.md），
+   页面会自动复用后台登录态，无需二次登录。
+2) 独立页：http://<你的域名>:21114/_admin/strategy.html
+   直接用后台账号密码登录换 token，或粘贴 api-token；带 ?embed=1 时自动收起头部。
 
-六、回滚
-  ./rollback.sh                回滚到最近一次备份
-  ./rollback.sh /path/to/.backup-YYYYmmdd-HHMMSS   指定备份
+使用要点
+--------
+- 先建一条策略并勾选「全局默认」，再按需绑定到账号 / 设备分组 / 单设备。
+- 配置项 JSON 的键名就是客户端原生 config_options；页面「插入配置键…」下拉
+  和「键中文说明（对照表）」里列了 33 个可用键及中文含义。
+- 开关类写 "Y"/"N"；写 "" 表示该项回落客户端默认；不写的键完全不动。
+- enforce 模式每次心跳都下发，客户端本地改回来 15 秒内被弹回；lazy 只下发一次。
+- 访问控制写 allow_all=0 + 允许的账号/设备 ID，保存后回显生效的 id-whitelist，
+  被拒的连接以 kind=10 记入「告警」。
 
-七、注意
-  1. 首次启动自动建 5 张表（strategies / strategy_links / access_rules / sys_settings / audit_alarms），不动旧表。
-  2. 从未创建策略（policy_version=0）时心跳响应为空，行为与升级前一致。
-  3. id-whitelist 最多下发 200 个 ID，超出则本轮不下发。
-  4. 设备无访问规则且 user_id=0 时不做限制；user_id>0 时默认只允许同账号设备互连。
+回滚
+----
+  cd /opt/rustdesk-api && ./rollback.sh

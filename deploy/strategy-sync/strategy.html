@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>策略同步与访问控制 · RustDesk API</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; background:#f5f7fa; color:#1f2329; }
+  header { background:#12263f; color:#fff; padding:14px 22px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  .chip { background:rgba(255,255,255,.14); padding:2px 10px; border-radius:10px; font-size:12px; }
+  header .right { margin-left:auto; display:flex; gap:8px; align-items:center; }
+  input,select,textarea,button { font:inherit; }
+  input,select,textarea { padding:6px 10px; border:1px solid #d0d7de; border-radius:6px; background:#fff; outline:none; }
+  input:focus,select:focus,textarea:focus { border-color:#3370ff; box-shadow:0 0 0 2px rgba(51,112,255,.12); }
+  button { padding:6px 14px; border:1px solid #d0d7de; background:#fff; border-radius:6px; cursor:pointer; }
+  button:hover { border-color:#3370ff; color:#3370ff; }
+  button.primary { background:#3370ff; border-color:#3370ff; color:#fff; }
+  button.primary:hover { background:#245bdb; color:#fff; }
+  button.danger { color:#d92d20; border-color:#f3c0bb; }
+  button.danger:hover { background:#fef3f2; }
+  nav { display:flex; gap:4px; padding:0 22px; background:#fff; border-bottom:1px solid #e5e6eb; }
+  nav a { padding:12px 14px; color:#4e5969; text-decoration:none; border-bottom:2px solid transparent; cursor:pointer; }
+  nav a.active { color:#3370ff; border-bottom-color:#3370ff; font-weight:600; }
+  main { padding:20px 22px 60px; max-width:1240px; }
+  .panel { background:#fff; border:1px solid #e5e6eb; border-radius:10px; padding:16px 18px; margin-bottom:16px; }
+  .panel h2 { font-size:14px; margin:0 0 12px; font-weight:600; color:#1f2329; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+  .row label { color:#4e5969; font-size:13px; }
+  table { width:100%; border-collapse:collapse; }
+  th,td { text-align:left; padding:9px 10px; border-bottom:1px solid #f0f1f3; font-size:13px; vertical-align:top; }
+  th { color:#86909c; font-weight:500; background:#fafbfc; }
+  td code { background:#f2f3f5; padding:1px 5px; border-radius:4px; font-size:12px; }
+  .muted { color:#86909c; }
+  .tag { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; background:#eef2f7; color:#4e5969; }
+  .tag.on { background:#e8f7ee; color:#10884a; }
+  .tag.off { background:#f2f3f5; color:#86909c; }
+  .tag.warn { background:#fef3f2; color:#d92d20; }
+  .hint { color:#86909c; font-size:12px; }
+  .empty { color:#86909c; text-align:center; padding:22px 0; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  textarea { width:100%; min-height:150px; font-family:ui-monospace,Consolas,monospace; font-size:12.5px; }
+  pre { background:#0d1b2a; color:#c9e2ff; padding:12px; border-radius:8px; overflow:auto; font-size:12.5px; max-height:320px; }
+  .toast { position:fixed; right:20px; bottom:20px; background:#1f2329; color:#fff; padding:10px 16px; border-radius:8px; opacity:0; transform:translateY(10px); transition:.25s; pointer-events:none; max-width:420px; }
+  .toast.show { opacity:1; transform:none; }
+  .toast.err { background:#d92d20; }
+  .hidden { display:none !important; }
+  .kbtn { padding:3px 8px; font-size:12px; margin:0 4px 4px 0; }
+  body.embedded { background:#fff; }
+  body.embedded main { max-width:none; padding:14px 16px 28px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>策略同步 &amp; 设备级访问控制</h1>
+  <span class="chip" id="modeChip">mode: -</span>
+  <span class="chip" id="verChip">policy_version: -</span>
+  <span class="chip" id="peerChip">设备: -</span>
+  <div class="right">
+    <input id="user" placeholder="后台账号" style="width:120px" autocomplete="username" />
+    <input id="pass" type="password" placeholder="密码" style="width:120px" autocomplete="current-password" />
+    <button class="primary" id="btnLogin">登录</button>
+    <span class="hint" style="margin:0 2px">或</span>
+    <input id="token" placeholder="api-token" style="width:190px" />
+    <button id="btnConnect">连接</button>
+    <img id="capImg" class="hidden" style="height:30px;vertical-align:middle;cursor:pointer;border-radius:4px" title="看不清？点击换一张" alt="captcha" />
+    <input id="capIn" class="hidden" placeholder="验证码" style="width:86px" />
+  </div>
+</header>
+
+<nav id="tabs">
+  <a data-tab="strategy" class="active">策略</a>
+  <a data-tab="link">绑定</a>
+  <a data-tab="acl">访问控制</a>
+  <a data-tab="alarm">告警</a>
+</nav>
+
+<main>
+  <!-- 策略 -->
+  <section id="tab-strategy">
+    <div class="panel">
+      <div class="row">
+        <button class="primary" id="btnNew">新建策略</button>
+        <button id="btnReload">刷新列表</button>
+        <span class="hint">策略按「全局默认 → 账号 → 设备分组 → 单设备」顺序合并，同层按优先级升序后写覆盖。</span>
+      </div>
+      <table>
+        <thead><tr><th style="width:56px">ID</th><th>名称</th><th style="width:86px">全局默认</th><th style="width:70px">启用</th><th style="width:80px">优先级</th><th style="width:70px">键数</th><th style="width:190px">操作</th></tr></thead>
+        <tbody id="strategyBody"><tr><td colspan="7" class="empty">连接后加载</td></tr></tbody>
+      </table>
+    </div>
+
+    <div class="panel hidden" id="editor">
+      <h2 id="editorTitle">新建策略</h2>
+      <div class="row">
+        <label>名称</label><input id="fName" style="width:220px" />
+        <label>优先级</label><input id="fPriority" type="number" value="0" style="width:90px" />
+        <label>全局默认</label>
+        <select id="fDefault"><option value="0">否</option><option value="1">是</option></select>
+        <label>启用</label>
+        <select id="fEnabled"><option value="1">是</option><option value="0">否</option></select>
+      </div>
+      <div class="row"><label>备注</label><input id="fRemark" style="flex:1" /></div>
+      <div class="row">
+        <label>配置项 JSON</label>
+        <select id="kPicker" style="width:260px"><option value="">插入常用键…</option></select>
+        <button id="btnFormat">格式化</button>
+        <button id="btnEmpty">清空为 {}</button>
+      </div>
+      <textarea id="fOptions" spellcheck="false">{}</textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="primary" id="btnSave">保存</button>
+        <button id="btnCancel">取消</button>
+        <button id="btnKeyHelp">键中文说明（对照表）</button>
+        <span class="hint">键值用字符串："N" 关闭、"Y" 开启；写空串 "" 表示该键回落客户端默认。</span>
+      </div>
+      <div id="keyHelp" class="hidden" style="margin-top:6px">
+        <table>
+          <thead><tr><th style="width:270px">配置键</th><th>中文含义</th><th style="width:150px">取值</th></tr></thead>
+          <tbody id="keyHelpBody"></tbody>
+        </table>
+        <p class="hint">服务器地址、key、ice-servers、TLS/WS 系列、2fa、bot、preset-*、enable-trusted-devices 属于客户端硬拦截黑名单，写了也不生效。</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>预览某台设备最终下发的配置</h2>
+      <div class="row">
+        <select id="peerPick" style="width:420px"><option value="">选择设备…</option></select>
+        <button id="btnPreview">预览</button>
+      </div>
+      <pre id="previewOut" class="hidden"></pre>
+    </div>
+  </section>
+
+  <!-- 绑定 -->
+  <section id="tab-link" class="hidden">
+    <div class="panel">
+      <h2>把策略绑定到 账号 / 设备分组 / 单设备</h2>
+      <div class="row">
+        <label>策略</label><select id="linkStrategy" style="width:260px"></select>
+        <label>目标类型</label>
+        <select id="linkType">
+          <option value="user">账号 user</option>
+          <option value="device_group">设备分组 device_group</option>
+          <option value="peer">单设备 peer</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>目标 ID</label>
+        <input id="linkIds" placeholder="多个用逗号分隔，例如 2,3" style="width:300px" />
+        <button class="primary" id="btnLink">绑定</button>
+        <button class="danger" id="btnUnlink">解绑</button>
+      </div>
+      <div class="row">
+        <button id="btnReloadPeer">刷新设备列表</button>
+        <span class="hint">目标是设备时，填设备在后台的 row_id（不是 RustDesk ID）。下方设备表可直接点「填入」。</span>
+      </div>
+      <table>
+        <thead><tr><th style="width:70px">row_id</th><th>RustDesk ID</th><th style="width:90px">user_id</th><th style="width:90px">group_id</th><th style="width:90px">操作</th></tr></thead>
+        <tbody id="peerBody"><tr><td colspan="5" class="empty">连接后加载</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 访问控制 -->
+  <section id="tab-acl" class="hidden">
+    <div class="panel">
+      <h2>设备访问控制（谁能连这台设备）</h2>
+      <div class="row">
+        <label>设备</label><select id="aclPeer" style="width:420px"></select>
+        <button id="btnAclLoad">读取现有规则</button>
+      </div>
+      <div class="row">
+        <label>策略</label>
+        <select id="aclAllowAll">
+          <option value="0">仅白名单内可连</option>
+          <option value="1">不限制（任何人可连）</option>
+        </select>
+      </div>
+      <div class="row"><label style="width:120px">允许的账号 ID</label><input id="aclUsers" placeholder="逗号分隔，如 2,3；为空表示不按账号放行" style="flex:1" /></div>
+      <div class="row"><label style="width:120px">允许的设备 ID</label><input id="aclPeers" placeholder="逗号分隔 RustDesk ID；本机自身始终放行" style="flex:1" /></div>
+      <div class="row">
+        <button class="primary" id="btnAclSave">保存</button>
+        <button id="btnAclPreview">查看生效白名单</button>
+        <span class="hint">保存后 15 秒内客户端生效；被拒的连接会以 kind=10 记进「告警」。</span>
+      </div>
+      <pre id="aclOut" class="hidden"></pre>
+    </div>
+  </section>
+
+  <!-- 告警 -->
+  <section id="tab-alarm" class="hidden">
+    <div class="panel">
+      <div class="row">
+        <label>类型</label>
+        <select id="alarmKind">
+          <option value="">全部</option>
+          <option value="10">id_whitelist 白名单拦截</option>
+          <option value="0">ip_whitelist</option>
+          <option value="1">exceed_30_attempts</option>
+          <option value="2">six_attempts_1min</option>
+          <option value="6">ipv6_prefix_attempts</option>
+          <option value="7">terminal_login_backoff</option>
+          <option value="8">terminal_login_concurrency</option>
+          <option value="9">session_scope_violation</option>
+        </select>
+        <button id="btnAlarm">刷新</button>
+      </div>
+      <table>
+        <thead><tr><th style="width:70px">ID</th><th>被保护设备</th><th style="width:150px">类型</th><th>来源 ID</th><th>来源 IP</th><th style="width:150px">时间</th></tr></thead>
+        <tbody id="alarmBody"><tr><td colspan="6" class="empty">连接后加载</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="panel">
+    <h2>全局下发模式</h2>
+    <div class="row">
+      <select id="modeSel">
+        <option value="enforce">enforce · 每次心跳都下发（推荐，改动 15s 内被回弹）</option>
+        <option value="lazy">lazy · 仅策略变更后下发一次（省流量，可被本地覆盖）</option>
+      </select>
+      <button class="primary" id="btnMode">保存</button>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var BASE = location.pathname.replace(/\/_admin\/.*$/, '') || '';
+  var token = localStorage.getItem('rd_strategy_token') || '';
+  // 嵌入后台 SPA（iframe）模式：隐藏本页头部，token 由父页面带入
+  var QS = new URLSearchParams(location.search);
+  var EMBED = QS.get('embed') === '1';
+  if (EMBED) {
+    document.body.classList.add('embedded');
+    var _hdr = document.querySelector('header');
+    if (_hdr) _hdr.classList.add('hidden');
+    var _tk = QS.get('token');
+    if (_tk) token = _tk;
+  }
+  var strategies = [], peers = [], editingId = 0;
+
+  // 键定义：k=键名 c=分类 cn=中文含义 v=取值说明
+  var KEY_DEFS = [
+    { k:'enable-keyboard',        c:'功能开关', cn:'允许控制对方键盘鼠标', v:'Y / N' },
+    { k:'enable-clipboard',       c:'功能开关', cn:'允许剪贴板同步',       v:'Y / N' },
+    { k:'enable-file-transfer',   c:'功能开关', cn:'允许文件传输',         v:'Y / N' },
+    { k:'enable-audio',           c:'功能开关', cn:'允许声音传输',         v:'Y / N' },
+    { k:'enable-terminal',        c:'功能开关', cn:'允许打开终端',         v:'Y / N' },
+    { k:'enable-tunnel',          c:'功能开关', cn:'允许隧道',             v:'Y / N' },
+    { k:'enable-camera',          c:'功能开关', cn:'允许调用摄像头',       v:'Y / N' },
+    { k:'enable-remote-printer',  c:'功能开关', cn:'允许远程打印',         v:'Y / N' },
+    { k:'enable-remote-restart',  c:'功能开关', cn:'允许远程重启',         v:'Y / N' },
+    { k:'enable-record-session',  c:'功能开关', cn:'允许录制会话',         v:'Y / N' },
+    { k:'enable-block-input',     c:'功能开关', cn:'允许屏蔽对方输入',     v:'Y / N' },
+    { k:'enable-privacy-mode',    c:'功能开关', cn:'允许隐私屏（黑屏）',   v:'Y / N' },
+    { k:'enable-lan-discovery',   c:'功能开关', cn:'允许局域网发现',       v:'Y / N' },
+
+    { k:'approve-mode',           c:'连接审批', cn:'连接确认方式：password 密码直连 / click 对方点同意 / password-click 两者任一', v:'字符串' },
+    { k:'verification-method',    c:'连接审批', cn:'密码校验方式：use-permanent-password 固定密码 / use-both-passwords 固定或临时密码', v:'字符串' },
+    { k:'temporary-password-length', c:'连接审批', cn:'临时密码位数',      v:'数字，如 6' },
+    { k:'allow-numeric-one-time-password', c:'连接审批', cn:'允许纯数字的一次性密码', v:'Y / N' },
+
+    { k:'allow-only-conn-window-open', c:'会话管控', cn:'只允许在连接窗口打开时被控', v:'Y / N' },
+    { k:'allow-auto-disconnect',  c:'会话管控', cn:'允许空闲自动断开',     v:'Y / N' },
+    { k:'auto-disconnect-timeout',c:'会话管控', cn:'自动断开的分钟数',     v:'数字，如 30' },
+    { k:'allow-remote-config-modification', c:'会话管控', cn:'允许被控端修改设置（填 N 即禁止修改）', v:'Y / N' },
+    { k:'allow-remove-wallpaper', c:'会话管控', cn:'允许连接时移除壁纸',   v:'Y / N' },
+
+    { k:'allow-scope-violation-close', c:'越界处置', cn:'会话越界（切到别的屏幕等）直接断开', v:'Y / N' },
+    { k:'allow-scope-violation-alarm', c:'越界处置', cn:'会话越界只发告警不断开', v:'Y / N' },
+
+    { k:'id-whitelist',           c:'访问控制', cn:'允许连入本机的 RustDesk ID 白名单（「访问控制」页写的就是它）', v:'ID 列表，逗号分隔' },
+    { k:'whitelist',              c:'访问控制', cn:'允许连入本机的 IP 白名单', v:'IP 列表，逗号分隔' },
+
+    { k:'direct-server',          c:'网络与界面', cn:'走直连模式',         v:'Y / N' },
+    { k:'direct-access-port',     c:'网络与界面', cn:'直连端口',           v:'数字，如 21118' },
+    { k:'disable-udp',            c:'网络与界面', cn:'禁用 UDP',           v:'Y / N' },
+    { k:'allow-hide-cm',          c:'网络与界面', cn:'允许隐藏连接管理窗口', v:'Y / N' },
+    { k:'hide-recording-button',  c:'网络与界面', cn:'隐藏录制按钮',       v:'Y / N' },
+    { k:'allow-auto-record-incoming', c:'网络与界面', cn:'来电自动录制',   v:'Y / N' },
+    { k:'allow-auto-record-outgoing', c:'网络与界面', cn:'去电自动录制',   v:'Y / N' }
+  ];
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  var toastTimer = null;
+  function toast(msg, isErr) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.className = 'toast show' + (isErr ? ' err' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.className = 'toast'; }, 3200);
+  }
+
+  function api(path, method, body) {
+    var opt = { method: method || 'GET', headers: { 'api-token': token } };
+    if (body !== undefined) {
+      opt.headers['Content-Type'] = 'application/json';
+      opt.body = JSON.stringify(body);
+    }
+    return fetch(BASE + path, opt).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error((j && j.message) || ('HTTP ' + r.status));
+        if (j && j.code !== 0 && j.code !== undefined) throw new Error(j.message || ('code ' + j.code));
+        return j.data;
+      });
+    });
+  }
+
+  function isObj(x) { return x && typeof x === 'object' && !Array.isArray(x); }
+
+  function parseOpts(raw) {
+    if (!raw) return {};
+    if (isObj(raw)) return raw;
+    try { var o = JSON.parse(raw); return isObj(o) ? o : {}; } catch (e) { return {}; }
+  }
+
+  // ---------- 登录（账号密码换 token） ----------
+  function sniffToken() {
+    // 从同一浏览器里已登录的后台 SPA 里捡一个 token，省得手填
+    var keys = ['token', 'admin_token', 'adminToken', 'rustdesk-api-token', 'rd_token', 'access_token'];
+    for (var i = 0; i < keys.length; i++) {
+      var v = localStorage.getItem(keys[i]);
+      if (v && v.length >= 16 && v.indexOf('{') !== 0 && v.indexOf('"') !== 0) return v;
+    }
+    for (var k in localStorage) {
+      if (typeof k === 'string' && /token/i.test(k)) {
+        var x = localStorage.getItem(k);
+        if (x && x.length >= 16 && x.indexOf('{') !== 0 && x.indexOf('"') !== 0) return x;
+      }
+    }
+    return '';
+  }
+
+  function loadCaptcha() {
+    return fetch(BASE + '/api/admin/captcha', { headers: { 'api-token': '' } })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j && j.code === 0 && j.data && j.data.captcha && j.data.captcha.b64) {
+          $('capImg').src = j.data.captcha.b64;
+          $('capImg').classList.remove('hidden');
+          $('capIn').classList.remove('hidden');
+          $('capImg').dataset.id = j.data.captcha.id;
+          return true;
+        }
+        return false;
+      }).catch(function () { return false; });
+  }
+
+  function login() {
+    var u = $('user').value.trim(), p = $('pass').value;
+    if (!u || !p) { toast('填写后台账号和密码，或直接粘贴 api-token', true); return; }
+    var body = { username: u, password: p, platform: 'web' };
+    if ($('capIn').value) { body.captcha = $('capIn').value.trim(); body.captcha_id = $('capImg').dataset.id || ''; }
+    fetch(BASE + '/api/admin/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.code === 0 && j.data && j.data.token) {
+        token = j.data.token;
+        localStorage.setItem('rd_strategy_token', token);
+        $('token').value = token;
+        $('capIn').value = '';
+        $('capImg').classList.add('hidden');
+        $('capIn').classList.add('hidden');
+        toast('登录成功');
+        connect(true);
+      } else {
+        toast('登录失败：' + ((j && j.message) || '未知错误'), true);
+        loadCaptcha();
+      }
+    }).catch(function (e) { toast('登录失败：' + e.message, true); });
+  }
+
+  // ---------- 连接 ----------
+  function connect(silent) {
+    token = ($('token').value || '').trim() || token;
+    if (!token) { toast('先点「登录」用账号密码换 token，或直接粘贴 api-token', true); return; }
+    $('token').value = token;
+    localStorage.setItem('rd_strategy_token', token);
+    api('/api/admin/strategy/config').then(function (d) {
+      $('modeChip').textContent = 'mode: ' + d.mode;
+      $('verChip').textContent = 'policy_version: ' + d.policy_version;
+      $('modeSel').value = d.mode;
+      if (!silent) toast('已连接');
+      loadStrategies();
+      loadPeers();
+      loadAlarms();
+    }).catch(function (e) { toast('连接失败：' + e.message + '（token 无效或已过期，请重新登录）', true); });
+  }
+
+  // ---------- 策略 ----------
+  function loadStrategies() {
+    api('/api/admin/strategy/list?page=1&page_size=200').then(function (d) {
+      strategies = (d && d.list) || [];
+      var tb = $('strategyBody');
+      if (!strategies.length) {
+        tb.innerHTML = '<tr><td colspan="7" class="empty">还没有策略，点「新建策略」创建第一条</td></tr>';
+      } else {
+        tb.innerHTML = strategies.map(function (s) {
+          var n = Object.keys(parseOpts(s.config_options)).length;
+          return '<tr>' +
+            '<td>' + s.row_id + '</td>' +
+            '<td>' + esc(s.name) + (s.remark ? '<div class="hint">' + esc(s.remark) + '</div>' : '') + '</td>' +
+            '<td>' + (s.is_default ? '<span class="tag on">是</span>' : '<span class="tag off">否</span>') + '</td>' +
+            '<td>' + (s.enabled ? '<span class="tag on">启用</span>' : '<span class="tag off">停用</span>') + '</td>' +
+            '<td>' + s.priority + '</td>' +
+            '<td>' + n + '</td>' +
+            '<td>' +
+              '<button data-act="edit" data-id="' + s.row_id + '">编辑</button> ' +
+              '<button class="danger" data-act="del" data-id="' + s.row_id + '">删除</button>' +
+            '</td></tr>';
+        }).join('');
+      }
+      var opts = strategies.map(function (s) { return '<option value="' + s.row_id + '">#' + s.row_id + ' ' + esc(s.name) + '</option>'; }).join('');
+      $('linkStrategy').innerHTML = opts || '<option value="">（无策略）</option>';
+    }).catch(function (e) { toast('加载策略失败：' + e.message, true); });
+  }
+
+  function openEditor(s) {
+    editingId = s ? s.row_id : 0;
+    $('editorTitle').textContent = s ? ('编辑策略 #' + s.row_id) : '新建策略';
+    $('fName').value = s ? s.name : '';
+    $('fRemark').value = s ? (s.remark || '') : '';
+    $('fPriority').value = s ? s.priority : 0;
+    $('fDefault').value = s && s.is_default ? '1' : '0';
+    $('fEnabled').value = s && s.enabled === 0 ? '0' : '1';
+    $('fOptions').value = s ? JSON.stringify(parseOpts(s.config_options), null, 2) : '{}';
+    $('editor').classList.remove('hidden');
+    $('editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(function () { try { $('fName').focus(); } catch (e) {} }, 30);
+  }
+
+  function saveStrategy() {
+    var raw = $('fOptions').value.trim() || '{}';
+    var opts;
+    try { opts = JSON.parse(raw); } catch (e) { toast('配置项 JSON 解析失败：' + e.message, true); return; }
+    var body = {
+      name: $('fName').value.trim(),
+      remark: $('fRemark').value.trim(),
+      priority: parseInt($('fPriority').value || '0', 10),
+      is_default: parseInt($('fDefault').value, 10),
+      enabled: parseInt($('fEnabled').value, 10),
+      config_options: opts
+    };
+    if (!body.name) { toast('名称必填', true); return; }
+    var req = editingId
+      ? api('/api/admin/strategy/update', 'POST', Object.assign({ row_id: editingId }, body))
+      : api('/api/admin/strategy/create', 'POST', body);
+    req.then(function () {
+      toast('已保存');
+      $('editor').classList.add('hidden');
+      loadStrategies();
+      connect(true);
+    }).catch(function (e) { toast('保存失败：' + e.message, true); });
+  }
+
+  // ---------- 设备 ----------
+  function loadPeers() {
+    api('/api/admin/peer/list?page=1&page_size=500').then(function (d) {
+      peers = (d && d.list) || [];
+      $('peerChip').textContent = '设备: ' + peers.length;
+      var opts = peers.map(function (p) {
+        return '<option value="' + p.row_id + '">#' + p.row_id + '  ' + esc(p.id) + '  ' + esc(p.hostname || p.username || '') + '</option>';
+      }).join('');
+      $('peerPick').innerHTML = '<option value="">选择设备…</option>' + opts;
+      $('aclPeer').innerHTML = '<option value="">选择设备…</option>' + opts;
+      var tb = $('peerBody');
+      tb.innerHTML = peers.length ? peers.map(function (p) {
+        return '<tr><td>' + p.row_id + '</td><td><code>' + esc(p.id) + '</code></td>' +
+          '<td>' + p.user_id + '</td><td>' + p.group_id + '</td>' +
+          '<td><button data-act="fill" data-id="' + p.row_id + '" data-type="peer">填入</button></td></tr>';
+      }).join('') : '<tr><td colspan="5" class="empty">还没有设备登记 —— 请先用 RustDesk 客户端以某个 ID 登录过本服务器，再点「刷新设备列表」</td></tr>';
+    }).catch(function (e) { toast('加载设备失败：' + e.message, true); });
+  }
+
+  // ---------- 预览 ----------
+  function preview() {
+    var id = $('peerPick').value;
+    if (!id) { toast('先选择设备', true); return; }
+    api('/api/admin/strategy/preview/' + id).then(function (d) {
+      var out = $('previewOut');
+      out.textContent = JSON.stringify(d, null, 2);
+      out.classList.remove('hidden');
+    }).catch(function (e) { toast('预览失败：' + e.message, true); });
+  }
+
+  // ---------- 访问控制 ----------
+  function loadRule() {
+    var id = $('aclPeer').value;
+    if (!id) { toast('先选择设备', true); return; }
+    api('/api/admin/access/rule/' + id).then(function (d) {
+      $('aclAllowAll').value = String(d.allow_all || 0);
+      var u = [], p = [];
+      try { u = JSON.parse(d.allow_user_ids || '[]'); } catch (e) {}
+      try { p = JSON.parse(d.allow_peer_ids || '[]'); } catch (e) {}
+      $('aclUsers').value = u.join(',');
+      $('aclPeers').value = p.join(',');
+      toast('已读取');
+    }).catch(function (e) { toast('读取失败：' + e.message, true); });
+  }
+
+  function saveRule() {
+    var id = $('aclPeer').value;
+    if (!id) { toast('先选择设备', true); return; }
+    var users = $('aclUsers').value.split(',').map(function (x) { return parseInt(x.trim(), 10); })
+      .filter(function (x) { return !isNaN(x) && x > 0; });
+    var peerIds = $('aclPeers').value.split(',').map(function (x) { return x.trim(); })
+      .filter(function (x) { return x.length > 0; });
+    api('/api/admin/access/save', 'POST', {
+      target_peer_id: parseInt(id, 10),
+      allow_all: parseInt($('aclAllowAll').value, 10),
+      allow_user_ids: users,
+      allow_peer_ids: peerIds
+    }).then(function () {
+      toast('已保存，15 秒内生效');
+      $('peerPick').value = id;
+      return api('/api/admin/strategy/preview/' + id);
+    }).then(function (d) {
+      var out = $('aclOut');
+      out.textContent = '当前生效 id-whitelist:\n' + (d.config_options['id-whitelist'] || '(不下发，未限制)');
+      out.classList.remove('hidden');
+    }).catch(function (e) { toast('保存失败：' + e.message, true); });
+  }
+
+  // ---------- 告警 ----------
+  function loadAlarms() {
+    var kind = $('alarmKind').value;
+    var q = '/api/admin/access/alarms?page=1&page_size=50' + (kind !== '' ? ('&kind=' + kind) : '');
+    api(q).then(function (d) {
+      var list = (d && d.list) || [];
+      $('alarmBody').innerHTML = list.length ? list.map(function (a) {
+        return '<tr><td>' + a.row_id + '</td><td><code>' + esc(a.peer_id) + '</code></td>' +
+          '<td><span class="tag warn">' + esc(a.kind_name || a.kind) + '</span></td>' +
+          '<td><code>' + esc(a.src_id) + '</code></td><td>' + esc(a.src_ip) + '</td>' +
+          '<td class="muted">' + esc(a.created_at) + '</td></tr>';
+      }).join('') : '<tr><td colspan="6" class="empty">暂无告警</td></tr>';
+    }).catch(function (e) { toast('加载告警失败：' + e.message, true); });
+  }
+
+  // ---------- 事件绑定 ----------
+  (function buildKeyUi() {
+    var cats = [];
+    KEY_DEFS.forEach(function (d) { if (cats.indexOf(d.c) < 0) cats.push(d.c); });
+    $('kPicker').innerHTML = '<option value="">插入配置键…</option>' + cats.map(function (c) {
+      return '<optgroup label="' + c + '">' + KEY_DEFS.filter(function (d) { return d.c === c; })
+        .map(function (d) { return '<option value="' + d.k + '">' + d.k + ' —— ' + d.cn + '</option>'; }).join('') + '</optgroup>';
+    }).join('');
+    $('keyHelpBody').innerHTML = KEY_DEFS.map(function (d) {
+      return '<tr><td><code>' + d.k + '</code></td><td>' + d.cn + '</td><td class="muted">' + d.v + '</td></tr>';
+    }).join('');
+  })();
+
+  $('kPicker').addEventListener('change', function () {
+    var k = this.value;
+    if (!k) return;
+    var obj;
+    try { obj = JSON.parse($('fOptions').value || '{}'); } catch (e) { obj = {}; }
+    if (!(k in obj)) obj[k] = '';
+    $('fOptions').value = JSON.stringify(obj, null, 2);
+    var def = KEY_DEFS.filter(function (d) { return d.k === k; })[0];
+    toast('已插入 ' + k + '：' + (def ? def.cn : ''));
+    this.value = '';
+  });
+
+  $('btnKeyHelp').addEventListener('click', function () {
+    $('keyHelp').classList.toggle('hidden');
+  });
+  $('btnConnect').addEventListener('click', connect);
+  $('token').addEventListener('keydown', function (e) { if (e.key === 'Enter') connect(); });
+  $('btnNew').addEventListener('click', function () { openEditor(null); toast('新策略表单已打开，填完点「保存」'); });
+  $('btnReload').addEventListener('click', loadStrategies);
+  $('btnCancel').addEventListener('click', function () { $('editor').classList.add('hidden'); });
+  $('btnSave').addEventListener('click', saveStrategy);
+  $('btnFormat').addEventListener('click', function () {
+    try { $('fOptions').value = JSON.stringify(JSON.parse($('fOptions').value || '{}'), null, 2); }
+    catch (e) { toast('JSON 格式有误：' + e.message, true); }
+  });
+  $('btnEmpty').addEventListener('click', function () { $('fOptions').value = '{}'; });
+  $('btnPreview').addEventListener('click', preview);
+  $('peerPick').addEventListener('change', preview);
+  $('btnReloadPeer').addEventListener('click', function () { loadPeers(); toast('正在刷新设备…'); });
+  $('btnLogin').addEventListener('click', login);
+  $('pass').addEventListener('keydown', function (e) { if (e.key === 'Enter') login(); });
+  $('user').addEventListener('keydown', function (e) { if (e.key === 'Enter') login(); });
+  $('capImg').addEventListener('click', loadCaptcha);
+
+  $('strategyBody').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    var id = parseInt(b.getAttribute('data-id'), 10);
+    if (b.getAttribute('data-act') === 'edit') {
+      var s = strategies.filter(function (x) { return x.row_id === id; })[0];
+      if (s) openEditor(s);
+    } else if (b.getAttribute('data-act') === 'del') {
+      if (!confirm('确认删除策略 #' + id + ' ？绑定关系会一并清除')) return;
+      api('/api/admin/strategy/delete', 'POST', { row_id: id })
+        .then(function () { toast('已删除'); loadStrategies(); connect(true); })
+        .catch(function (er) { toast('删除失败：' + er.message, true); });
+    }
+  });
+
+  $('peerBody').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    $('linkIds').value = b.getAttribute('data-id');
+    $('linkType').value = b.getAttribute('data-type');
+  });
+
+  function doLink(unlink) {
+    var sid = parseInt($('linkStrategy').value, 10);
+    if (!sid) { toast('先选择策略', true); return; }
+    var ids = $('linkIds').value.split(',').map(function (x) { return parseInt(x.trim(), 10); })
+      .filter(function (x) { return !isNaN(x) && x > 0; });
+    if (!ids.length) { toast('填目标 ID', true); return; }
+    api(unlink ? '/api/admin/strategy/unlink' : '/api/admin/strategy/link', 'POST', {
+      strategy_id: sid, target_type: $('linkType').value, target_ids: ids
+    }).then(function () { toast(unlink ? '已解绑' : '已绑定，15 秒内生效'); })
+      .catch(function (e) { toast('操作失败：' + e.message, true); });
+  }
+  $('btnLink').addEventListener('click', function () { doLink(false); });
+  $('btnUnlink').addEventListener('click', function () { doLink(true); });
+
+  $('btnAclLoad').addEventListener('click', loadRule);
+  $('aclPeer').addEventListener('change', loadRule);
+  $('btnAclSave').addEventListener('click', saveRule);
+  $('btnAclPreview').addEventListener('click', function () {
+    var id = $('aclPeer').value;
+    if (!id) { toast('先选择设备', true); return; }
+    api('/api/admin/strategy/preview/' + id).then(function (d) {
+      var out = $('aclOut');
+      out.textContent = '当前生效 id-whitelist:\n' + (d.config_options['id-whitelist'] || '(不下发，未限制)');
+      out.classList.remove('hidden');
+    }).catch(function (e) { toast('预览失败：' + e.message, true); });
+  });
+
+  $('btnAlarm').addEventListener('click', loadAlarms);
+  $('alarmKind').addEventListener('change', loadAlarms);
+
+  $('btnMode').addEventListener('click', function () {
+    api('/api/admin/strategy/setConfig', 'POST', { mode: $('modeSel').value })
+      .then(function () { toast('已切换为 ' + $('modeSel').value); connect(true); })
+      .catch(function (e) { toast('切换失败：' + e.message, true); });
+  });
+
+  document.querySelectorAll('#tabs a').forEach(function (a) {
+    a.addEventListener('click', function () {
+      document.querySelectorAll('#tabs a').forEach(function (x) { x.classList.remove('active'); });
+      a.classList.add('active');
+      ['strategy', 'link', 'acl', 'alarm'].forEach(function (t) {
+        $('tab-' + t).classList.toggle('hidden', t !== a.getAttribute('data-tab'));
+      });
+    });
+  });
+
+  // 首次进入：有已保存 token 就自动连接，否则尝试从已登录的后台里捡一个
+  if (!token) token = sniffToken();
+  if (token) { $('token').value = token; connect(); }
+  else if (EMBED) {
+    toast('未拿到登录态，请刷新后台页面后重试');
+  } else {
+    fetch(BASE + '/api/admin/login-options').then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.code === 0 && j.data && j.data.need_captcha) loadCaptcha();
+    }).catch(function () {});
+    toast('请先用后台账号密码登录，或粘贴 api-token');
+  }
+})();
+</script>
+</body>
+</html>
