@@ -2,10 +2,10 @@
 
 This repository provides the **API service and admin console** for a self-hosted RustDesk server. It adds two capabilities that are otherwise paid-only, without buying a license and without patching the client:
 
-- **Policy sync** — the console pushes `config_options`; the client applies them within 15s and gets re-applied continuously.
+- **Policy sync** — the console pushes `config_options`; the client applies them within 15s and keeps getting re-applied.
 - **Per-device access control** — allow-lists per account / device, enforced at connection time, denials recorded as alarms.
 
-两者都在后台左侧菜单「系统设置 → 策略同步」里操作，无需 curl。
+Both are configured from the admin console under **System settings → Policy sync**; no curl needed.
 
 ---
 
@@ -49,7 +49,7 @@ Expected: `47847fb6bd87f05dba84d42b5f78f478afe1390e6ebb00fb9eced5e4e55c8b94`
 Two mutually exclusive paths:
 
 - **Fresh install** — create `/opt/rustdesk-api/{conf,data,resources}`, write `conf/config.yaml`, start once to capture the initial admin password, register a systemd unit, then drop in `apimain` and `strategy.html`. Full steps: `README.md` section 4.2.
-- **Upgrade an existing deployment** — backup, then:
+- **Upgrade an existing deployment** — back up, then:
 
 ```bash
 cd /root && tar xzf rustdesk-api-strategy-1.1.16-strategy9-linux-amd64.tar.gz
