@@ -29,6 +29,7 @@ index 386bb16..441bd57 100644
    }
 -}
 +}
+\ No newline at end of file
 diff --git a/src/utils/i18n/zh_CN.json b/src/utils/i18n/zh_CN.json
 index 6264d94..48ae905 100644
 --- a/src/utils/i18n/zh_CN.json
@@ -43,6 +44,7 @@ index 6264d94..48ae905 100644
    }
 -}
 +}
+\ No newline at end of file
 diff --git a/src/utils/i18n/zh_TW.json b/src/utils/i18n/zh_TW.json
 index f7bd35d..f9e0ea7 100644
 --- a/src/utils/i18n/zh_TW.json
@@ -57,3 +59,4 @@ index f7bd35d..f9e0ea7 100644
    }
 -}
 +}
+\ No newline at end of file
