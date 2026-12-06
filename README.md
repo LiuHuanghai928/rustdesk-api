@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | RustDesk Server（hbbs / hbbr） | **1.1.16** | [官方 releases](https://github.com/rustdesk/rustdesk-server/releases)；生产机实测 `/usr/bin/hbbs -V` = 1.1.16 |
 | RustDesk 客户端 | **1.5.x**（实测 1.5.3 派生版） | [官方 releases](https://github.com/rustdesk/rustdesk/releases)；策略通道见客户端 `src/hbbs_http/sync.rs` |
-| 本仓 API | master（基线 upstream `c5687e1` 之上追加 11 个提交） | 本仓；Go **1.22** / gin 1.9.0 / gorm 1.25.7 |
+| 本仓 API | master（基线 upstream `c5687e1` 之上追加 12 个提交） | 本仓；Go **1.22** / gin 1.9.0 / gorm 1.25.7 |
 | 管理端前端 | `rustdesk-api-web` **v1.2.0**（`3998c2a`，2025-08-31） | [lejianwen/rustdesk-api-web](https://github.com/lejianwen/rustdesk-api-web)；构建用 Node **22** |
 | 部署包 | `strategy.8`（tar.gz / deb） | 构建产物不进 git，见下文「二、快速链接」 |
 | 数据库 | SQLite（`gorm.type: sqlite`） | 也可切 MySQL，见上游配置说明 |
@@ -72,40 +72,104 @@
 
 - 后台菜单入口：`/_admin/#/` → 系统设置 → 策略同步（同源 iframe 加载，复用后台登录态，无需二次登录）
 - 独立页 `/_admin/strategy.html` 也可直接用，账号密码或 api-token 任选；带 `?embed=1` 时自动收起头部
-- 页面内「插入配置键…」下拉按 6 类分组、显示「键 —— 中文含义」，「键中文说明（对照表）」可展开 33 个键的完整说明，方便非技术同学直接配
+- 页面内「插入配置键…」下拉按 6 类分组、显示「键 —— 中文含义」，「键中文说明（对照表）」可展开 33 个键的完整说明
 
 ---
 
-## 四、部署与升级
+## 四、全新安装 / 升级 / 回滚
 
-### 4.1 本机实际布局
+先分清两条路径，不要混：
+
+| 场景 | 走哪节 | 要点 |
+| --- | --- | --- |
+| 新服务器，还没装过 rustdesk-api | **4.2 全新安装** | 建目录、写配置、初始化管理员密码、systemd |
+| 已在跑旧版 apimain，只想添策略功能 | **4.3 升级** | 只换二进制 + 前端，`data/` 与 `conf/` 不动 |
+
+> 升级不是“先装再升”：4.2 只在空机器上做一次，4.3 可反复做。从 4.2 装完就是最新版，不需要再跑一次 4.3。
+
+### 4.1 服务器目录约定
 
 ```
-/usr/bin/hbbs, /usr/bin/hbbr          1.1.16
+/usr/bin/hbbs, /usr/bin/hbbr          1.1.16（官方包，不在本仓）
 /etc/rustdesk-server/server.conf      MUST_LOGIN=Y, RELAY=rustdesk.mycloudserver.top:21117
-/opt/rustdesk-api/apimain             本仓编译产物（换过，旧版 apimain.bak.orig）
+/opt/rustdesk-api/apimain             本仓二进制
 /opt/rustdesk-api/conf/config.yaml    api-addr 0.0.0.0:21114, gorm sqlite, token-expire 168h
-/opt/rustdesk-api/data/rustdeskapi.db SQLite 数据
+/opt/rustdesk-api/data/rustdeskapi.db SQLite 数据（升级时严禁删）
 /opt/rustdesk-api/resources/admin     管理端前端（含「策略同步」菜单）
 /opt/rustdesk-api/resources/admin/strategy.html  策略页
 ```
 
-### 4.2 安装 / 升级
+### 4.2 全新安装（空机器，只做一次）
 
 ```bash
-# 1. 解包（包里已有 apimain、install.sh、strategy.html）
+# 1. 目录
+mkdir -p /opt/rustdesk-api/{conf,data,resources}
+
+# 2. 解包
+cd /root && tar xzf rustdesk-api-strategy-1.1.16-strategy.8-linux-amd64.tar.gz
+cd rustdesk-api-strategy && cp apimain /opt/rustdesk-api/
+
+# 3. 配置文件（必须手写，包里不带现成配置）
+#    /opt/rustdesk-api/conf/config.yaml 最少包含：
+#    gin.api-addr: 0.0.0.0:21114 / gin.resources-path: /opt/rustdesk-api/resources
+#    gin.trust-proxy: "" / gorm.type: sqlite
+#    app.token-expire: 168h / app.captcha-threshold: 3
+#    rustdesk.id-server: <域名>:21116 / rustdesk.relay-server: <域名>:21117
+#    rustdesk.api-server: http://<域名>:21114 / app.register: false
+
+# 4. 装页面
+cp strategy.html /opt/rustdesk-api/resources/admin/
+cp install.sh rollback.sh /opt/rustdesk-api/ && chmod +x /opt/rustdesk-api/*.sh
+
+# 5. 装管理端（带菜单）
+/root/rd-api-src/deploy/admin-frontend/install-admin-frontend.sh /root/admin-frontend.tgz
+
+# 6. 先手动跑一次拿初始管理员密码（日志里的 Admin Password Is: xxxx）
+cd /opt/rustdesk-api && ./apimain -c conf/config.yaml
+#    确认能出密码、能监听后 Ctrl+C，再上 systemd
+```
+
+systemd 单元 `/etc/systemd/system/rustdesk-api.service`：
+
+```ini
+[Unit]
+Description=RustDesk API
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/rustdesk-api
+ExecStart=/opt/rustdesk-api/apimain -c /opt/rustdesk-api/conf/config.yaml
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+systemctl daemon-reload && systemctl enable --now rustdesk-api
+```
+
+### 4.3 升级（已在跑，只换程序）
+
+```bash
+# 1. 备份（install.sh 会自动做，但手动备一份更安心）
+cd /opt/rustdesk-api
+cp -a apimain apimain.bak.$(date +%Y%m%d-%H%M%S)
+cp -a data/rustdeskapi.db data/rustdeskapi.db.bak.$(date +%Y%m%d-%H%M%S)
+
+# 2. 解包 + 升级（不初始化数据、不动 conf）
 cd /root && tar xzf rustdesk-api-strategy-1.1.16-strategy.8-linux-amd64.tar.gz
 cd rustdesk-api-strategy
-
-# 2. 安装（自动备份旧二进制与数据库）
 DEST_DIR=/opt/rustdesk-api SERVICE=rustdesk-api ./install.sh ./apimain
 
-# 3. 管理端菜单（可选，装过就跳过）——在本仓的 deploy/admin-frontend/ 目录下执行
-git clone https://github.com/LiuHuanghai928/rustdesk-api.git /root/rd-api-src
+# 3. 前端有变动时才做（纯后端升级可跳过）
 /root/rd-api-src/deploy/admin-frontend/install-admin-frontend.sh /root/admin-frontend.tgz
 ```
 
-### 4.3 验证
+升级后数据库表由程序自动 `EnsureTables()` 创建，不需要手工建表；`strategies`、`strategy_links`、`access_rules`、`audit_alarms` 首次访问即出现。
+
+### 4.4 验证（安装和升级通用）
 
 ```bash
 systemctl status rustdesk-api --no-pager
@@ -116,23 +180,30 @@ curl -s http://127.0.0.1:21114/api/version     # 确认进程已换新
 
 三个 200 即正常；再打开后台「系统设置 → 策略同步」，应能看到设备数 > 0。
 
-### 4.4 回滚
+### 4.5 回滚
 
 ```bash
 cd /opt/rustdesk-api && ./rollback.sh                              # 服务端二进制 + 数据库
 cd /opt/rustdesk-api/resources && ./rollback-admin-frontend.sh     # 管理端前端
 ```
 
+### 4.6 升级常见坑
+
+- `gin.trust-proxy` 写成 `[]` 会 panic，必须写空字符串 `""`
+- `app.token-expire` 漏配（默认 0）会导致 token 立即过期，后台报「请先登录」
+- 换前端后如果浏览器缓存旧 `index.html`，入口 JS 404 白屏；`install-admin-frontend.sh` 已把旧 `static` 里新包没有的文件补回去
+- 只换 `apimain` 不重启服务等于没升；`install.sh` 已带重启，手工换则 `systemctl restart rustdesk-api`
+
 ---
 
 ## 五、从源码构建
 
-**后端**（Go 1.22）
+**后端**（Go 1.22，需先 `go mod download`）
 
 ```bash
 git clone https://github.com/LiuHuanghai928/rustdesk-api.git
 cd rustdesk-api
-go mod tidy && ./build.sh          # Windows 用 build.bat，产物在 release/
+go mod download && go build -trimpath -ldflags "-s -w" -o release/apimain cmd/apimain.go
 ```
 
 **前端**（Node 22，含策略菜单）
