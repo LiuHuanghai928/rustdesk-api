@@ -1,8 +1,8 @@
 # 管理端菜单集成：策略同步
 
-把策略配置页挂进 RustDesk API 后台的左侧菜单（系统设置 → 策略同步），不用记单独地址。
+把策略配置页挂进后台的左侧菜单（系统设置 → 策略同步），不用记单独地址。
 
-上游前端源码：<https://github.com/lejianwen/rustdesk-api-web>（MIT）。本目录只放补丁，不搬整套前端代码。
+本目录只放补丁与脚本，不搬整套前端代码。前端基线：`rustdesk-api-web` v1.2.0（MIT），地址 <https://github.com/lejianwen/rustdesk-api-web>。
 
 ## 改了什么
 
@@ -25,7 +25,7 @@
 ## 构建
 
 ```bash
-git clone https://github.com/lejianwen/rustdesk-api-web.git
+git clone https://github.com/lejianwen/rustdesk-api-web.git    # 基线 v1.2.0
 cd rustdesk-api-web
 git apply /path/to/deploy/admin-frontend/web.patch
 mkdir -p src/views/strategy
@@ -46,8 +46,7 @@ cd dist && tar czf admin-frontend.tgz .      # 打 dist 里的内容，不要多
 
 ```bash
 cd /opt/rustdesk-api/resources
-/opt/rustdesk-api-kit/install-admin-frontend.sh /root/admin-frontend.tgz
-# 或：./install-admin-frontend.sh /root/admin-frontend.tgz
+./install-admin-frontend.sh /root/admin-frontend.tgz
 ```
 
 脚本行为：校验包内 `index.html` → 备份现有 `admin` 目录为 `admin.bak-<时间戳>` → 用新产物替换 → **把旧 `static` 里新包没有的文件补进去**（浏览器缓存旧 `index.html` 也不会白屏）→ 保留 `strategy.html`。
@@ -62,4 +61,4 @@ cd /opt/rustdesk-api/resources && ./rollback-admin-frontend.sh
 
 - iframe 同源，token 通过后台 SPA 的 `localStorage.access_token` 传入，打开即用，无需二次登录。
 - 单独地址 `/_admin/strategy.html` 仍然可用，带 `embed=1` 时自动收起自身头部。
-- 上游前端大版本升级后，重新 `git apply` 本补丁再构建，避免入口 chunk 哈希变化导致页面 404。
+- 基线大版本升级后，重新 `git apply` 本补丁再构建，避免入口 chunk 哈希变化导致页面 404。
