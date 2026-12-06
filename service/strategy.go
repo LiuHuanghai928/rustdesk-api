@@ -167,6 +167,7 @@ func (ss *StrategyService) strategiesFor(targetType string, targetId uint) []*mo
 
 // ResolveForPeer 求某台设备最终生效的策略集合
 func (ss *StrategyService) ResolveForPeer(peer *model.Peer) map[string]string {
+	ss.EnsureTables()
 	opts := make(map[string]string, len(corePolicyKeys))
 	for _, k := range corePolicyKeys {
 		opts[k] = ""
@@ -245,6 +246,7 @@ func (ss *StrategyService) BuildIdWhitelist(peer *model.Peer) (string, bool) {
 
 // Create 新建策略并推进版本号
 func (ss *StrategyService) Create(st *model.Strategy) error {
+	ss.EnsureTables()
 	if st.ConfigOptions == "" {
 		st.ConfigOptions = "{}"
 	}
@@ -257,6 +259,7 @@ func (ss *StrategyService) Create(st *model.Strategy) error {
 
 // Update 更新策略并推进版本号
 func (ss *StrategyService) Update(st *model.Strategy) error {
+	ss.EnsureTables()
 	if err := DB.Model(&model.Strategy{}).Where("row_id = ?", st.RowId).Updates(map[string]interface{}{
 		"name":           st.Name,
 		"remark":         st.Remark,
@@ -273,6 +276,7 @@ func (ss *StrategyService) Update(st *model.Strategy) error {
 
 // Delete 删除策略（含绑定关系）并推进版本号
 func (ss *StrategyService) Delete(rowId uint) error {
+	ss.EnsureTables()
 	if err := DB.Where("row_id = ?", rowId).Delete(&model.Strategy{}).Error; err != nil {
 		return err
 	}
@@ -283,6 +287,7 @@ func (ss *StrategyService) Delete(rowId uint) error {
 
 // Link 绑定策略到 user/device_group/peer
 func (ss *StrategyService) Link(strategyId uint, targetType string, targetId uint) error {
+	ss.EnsureTables()
 	if targetType != "user" && targetType != "device_group" && targetType != "peer" {
 		return errors.New("invalid target_type")
 	}
@@ -302,6 +307,7 @@ func (ss *StrategyService) Link(strategyId uint, targetType string, targetId uin
 
 // Unlink 解除绑定
 func (ss *StrategyService) Unlink(strategyId uint, targetType string, targetId uint) error {
+	ss.EnsureTables()
 	if err := DB.Where("strategy_id = ? AND target_type = ? AND target_id = ?",
 		strategyId, targetType, targetId).Delete(&model.StrategyLink{}).Error; err != nil {
 		return err
@@ -312,6 +318,7 @@ func (ss *StrategyService) Unlink(strategyId uint, targetType string, targetId u
 
 // List 策略列表
 func (ss *StrategyService) List(page, pageSize uint) *model.StrategyList {
+	ss.EnsureTables()
 	res := &model.StrategyList{}
 	var total int64
 	DB.Model(&model.Strategy{}).Count(&total)
@@ -324,6 +331,7 @@ func (ss *StrategyService) List(page, pageSize uint) *model.StrategyList {
 
 // Info 单条策略
 func (ss *StrategyService) Info(rowId uint) *model.Strategy {
+	ss.EnsureTables()
 	st := &model.Strategy{}
 	DB.Where("row_id = ?", rowId).First(st)
 	return st
@@ -331,6 +339,7 @@ func (ss *StrategyService) Info(rowId uint) *model.Strategy {
 
 // SaveAccessRule 保存设备访问规则并推进版本号
 func (ss *StrategyService) SaveAccessRule(rule *model.AccessRule) error {
+	ss.EnsureTables()
 	ex := &model.AccessRule{}
 	if DB.Where("target_peer_id = ?", rule.TargetPeerId).First(ex).Error == nil && ex.RowId > 0 {
 		rule.RowId = ex.RowId
