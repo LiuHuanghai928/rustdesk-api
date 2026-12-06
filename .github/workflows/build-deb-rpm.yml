@@ -1,38 +1,116 @@
-name: Build deb rpm
+name: Build deb rpm release
+
+# 触发方式：
+#   1. 网页 Actions -> 选本 workflow -> Run workflow（可手填版本号，产物在 Artifacts 里）
+#   2. 推送 v* 标签（构建后自动挂到 GitHub Release，可直接下载运行）
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号，例如 1.1.16-strategy.9（留空则取标签名）"
+        required: false
+        default: ""
+  push:
+    tags:
+      - "v*"
 
 jobs:
   package:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-go@v4
         with:
-          go-version: '1.23'
-      - name: install build deps
+          go-version: "1.23"
+
+      - name: 解析版本号
+        id: ver
+        run: |
+          set -e
+          V="${{ github.event.inputs.version }}"
+          if [ -z "$V" ]; then V="${GITHUB_REF_NAME#v}"; fi
+          if [ -z "$V" ] || [ "$V" = "master" ] || [ "$V" = "main" ]; then V="1.1.16-strategy.9"; fi
+          echo "ver=$V" >> "$GITHUB_OUTPUT"
+          echo "本次版本: $V"
+
+      - name: 安装构建依赖
         run: |
           sudo apt-get update
           sudo apt-get install -y musl musl-dev musl-tools rpm ruby ruby-dev build-essential
-      - name: tidy
-        run: go mod tidy
-      - name: build apimain (linux amd64, musl static)
+
+      # 干净克隆下 go.sum 可能缺条目，先 download 再 tidy，避免 missing go.sum entry
+      - name: 整理依赖
+        run: |
+          go mod download
+          go mod tidy
+
+      - name: 编译 apimain（linux amd64 静态）
         run: |
           mkdir -p release/data release/runtime
           cp -ar resources docs conf release/
-          GOOS=linux GOARCH=amd64 CC=musl-gcc CGO_LDFLAGS="-static" CGO_ENABLED=1 go build -ldflags "-s -w" -o ./release/apimain ./cmd/apimain.go
-          ./release/apimain --help >/dev/null 2>&1 || true
-      - name: install fpm
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=1 CC=musl-gcc CGO_LDFLAGS="-static" \
+            go build -trimpath -ldflags "-s -w" -o ./release/apimain ./cmd/apimain.go
+          ls -lh release/apimain
+
+      - name: 组装发布包（apimain + 脚本 + 策略页）
+        run: |
+          set -e
+          V="${{ steps.ver.outputs.ver }}"
+          D="pkg/rustdesk-api-strategy"
+          mkdir -p "$D"
+          cp -f release/apimain "$D/"
+          cp -f deploy/strategy-sync/install.sh deploy/strategy-sync/rollback.sh "$D/"
+          cp -f deploy/strategy-sync/strategy.html deploy/strategy-sync/README.txt "$D/"
+          cp -f deploy/admin-frontend/install-admin-frontend.sh deploy/admin-frontend/rollback-admin-frontend.sh "$D/"
+          cp -f docs/strategy-sync.md "$D/" || true
+          chmod 755 "$D"/*.sh
+          tar czf "rustdesk-api-strategy-${V}-linux-amd64.tar.gz" -C pkg rustdesk-api-strategy
+          ls -lh ./*.tar.gz
+
+      - name: 安装 fpm
         run: sudo gem install fpm --no-document
-      - name: package deb
-        run: fpm -s dir -t deb -n rustdesk-api -v 1.0.1 -C release --prefix /opt/rustdesk-api --vendor Lhh928 -m "Lhh928 <77222647+Lhh928@users.noreply.github.com>" --url "https://github.com/Lhh928/rustdesk-api" --description "RustDesk API server (apimain) with login-options fix" --license MIT .
-      - name: package rpm
-        run: fpm -s dir -t rpm -n rustdesk-api -v 1.0.1 -C release --prefix /opt/rustdesk-api --vendor Lhh928 -m "Lhh928 <77222647+Lhh928@users.noreply.github.com>" --url "https://github.com/Lhh928/rustdesk-api" --description "RustDesk API server (apimain) with login-options fix" --license MIT .
-      - name: upload artifacts
+
+      - name: 打 deb / rpm
+        run: |
+          set -e
+          V="${{ steps.ver.outputs.ver }}"
+          fpm -s dir -t deb -n rustdesk-api -v "${V%%-*}" -C release --prefix /opt/rustdesk-api \
+            --vendor Lhh928 -m "Lhh928 <77222647+Lhh928@users.noreply.github.com>" \
+            --url "https://github.com/LiuHuanghai928/rustdesk-api" \
+            --description "RustDesk API server (apimain) with strategy-sync and access control" \
+            --license MIT .
+          fpm -s dir -t rpm -n rustdesk-api -v "${V%%-*}" -C release --prefix /opt/rustdesk-api \
+            --vendor Lhh928 -m "Lhh928 <77222647+Lhh928@users.noreply.github.com>" \
+            --url "https://github.com/LiuHuanghai928/rustdesk-api" \
+            --description "RustDesk API server (apimain) with strategy-sync and access control" \
+            --license MIT .
+          ls -lh ./*.deb ./*.rpm
+
+      - name: 生成校验值
+        run: sha256sum ./*.tar.gz ./*.deb ./*.rpm > SHA256SUMS && cat SHA256SUMS
+
+      - name: 上传构建产物
         uses: actions/upload-artifact@v4
         with:
-          name: rustdesk-api-deb-rpm
+          name: rustdesk-api-strategy-${{ steps.ver.outputs.ver }}
           path: |
             *.deb
             *.rpm
+            *.tar.gz
+            SHA256SUMS
+
+      - name: 发布到 Release（仅打 tag 时）
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: RustDesk API ${{ steps.ver.outputs.ver }}
+          files: |
+            *.deb
+            *.rpm
+            *.tar.gz
+            SHA256SUMS
+          generate_release_notes: true
