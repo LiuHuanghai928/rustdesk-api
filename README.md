@@ -17,7 +17,7 @@
 | RustDesk 客户端 | **1.5.x**（实测 1.5.3 派生版） | [官方 releases](https://github.com/rustdesk/rustdesk/releases)；策略通道见客户端 `src/hbbs_http/sync.rs` |
 | 本仓 API | master（基线 upstream `c5687e1` 之上追加提交） | 本仓；Go **1.22** / gin 1.9.0 / gorm 1.25.7 |
 | 管理端前端 | `rustdesk-api-web` **v1.2.0**（`3998c2a`，2025-08-31） | [lejianwen/rustdesk-api-web](https://github.com/lejianwen/rustdesk-api-web)；构建用 Node **22** |
-| 发布包 | **1.1.16-strategy9**（tar.gz / deb / rpm） | [Release v1.1.16-strategy9](https://github.com/LiuHuanghai928/rustdesk-api/releases/tag/v1.1.16-strategy9) |
+| 发布包 | **1.1.16-strategy9** | [Release v1.1.16-strategy9](https://github.com/LiuHuanghai928/rustdesk-api/releases/tag/v1.1.16-strategy9)；11 个资产，清单与选型见 4.1 |
 | 数据库 | SQLite（`gorm.type: sqlite`） | 也可切 MySQL，见上游配置说明 |
 
 ---
@@ -31,13 +31,18 @@
 - 策略同步页（独立地址）：<http://www.mycloudserver.top:21114/_admin/strategy.html>
 - 服务端 ID / Relay：`rustdesk.mycloudserver.top:21116` / `rustdesk.mycloudserver.top:21117`
 
+**下载与发布**
+
+- 发布页（11 个资产）：<https://github.com/LiuHuanghai928/rustdesk-api/releases/tag/v1.1.16-strategy9>
+- 全部发布历史：<https://github.com/LiuHuanghai928/rustdesk-api/releases>
+- 资产说明与选型：本文 **4.1**
+
 **本仓文档与脚本**
 
 - 方案说明：[`docs/strategy-sync.md`](docs/strategy-sync.md)
 - 服务端部署：[`deploy/strategy-sync/README.txt`](deploy/strategy-sync/README.txt)、`install.sh`、`rollback.sh`
 - 页面源文件：[`deploy/strategy-sync/strategy.html`](deploy/strategy-sync/strategy.html)
 - 菜单集成：[`deploy/admin-frontend/README.md`](deploy/admin-frontend/README.md)、`web.patch`
-- 发布页：[Releases](https://github.com/LiuHuanghai928/rustdesk-api/releases)
 
 **上游与官方**
 
@@ -85,30 +90,45 @@
 | `/opt/rustdesk-api/apimain` 不存在 | **4.2 全新安装** | 建目录、写配置、首启拿初始密码、装前端、接 hbbs |
 | 已有 apimain 在跑 | **4.3 升级** | 只换二进制（可选换前端），数据库与账号不动 |
 
-### 4.1 获取安装包（四种方式）
+> 顺序不要搞反：4.3 的 `install.sh` 会备份并替换已有 `apimain`，目录里没有旧文件时它只是把新文件放进去，拿不到初始管理员密码，也没建 systemd 单元。首次部署必须先走 4.2。
 
-**A. 从 GitHub Release 下载（推荐，下载即用）**
+### 4.1 获取安装包（Release 现在挂 11 个资产）
 
-https://github.com/LiuHuanghai928/rustdesk-api/releases/tag/v1.1.16-strategy9
+发布页：<https://github.com/LiuHuanghai928/rustdesk-api/releases/tag/v1.1.16-strategy9>
 
-| 文件 | 大小 | sha256 |
+资产分四类，**先看清再拿**，别抓错：
+
+| 类别 | 文件 | 内容与适用场景 |
 | --- | --- | --- |
-| `rustdesk-api-strategy-1.1.16-strategy9-linux-amd64.tar.gz` | 14.5 MB | `47847fb6…e55c8b94` |
-| `rustdesk-api_1.1.16_amd64.deb` | 21 MB | `584041d5…4c5593` |
-| `rustdesk-api-1.1.16-1.x86_64.rpm` | 21 MB | `737984af…d5f4bd89` |
-| `SHA256SUMS` | 325 B | 校验清单 |
+| 完整包（推荐） | `rustdesk-api-strategy-1.1.16-strategy9-linux-amd64.tar.gz`（14.5 MB） | apimain + `install.sh` + `rollback.sh` + `install-admin-frontend.sh` + `rollback-admin-frontend.sh` + `strategy.html` + `strategy-sync.md` + `README.txt`。**x86_64 服务器安装/升级就用这个** |
+| 完整包（deb/rpm） | `rustdesk-api_1.1.16_amd64.deb`（21 MB）<br>`rustdesk-api-1.1.16-1.x86_64.rpm`（21 MB） | fpm 打的系统包，安装到 `/opt/rustdesk-api`，适合用 apt/yum 统一管理的主机 |
+| 多架构原生包（CI 出） | `linux-amd64.tar.gz`（21.4 MB）、`linux-arm64.tar.gz`（20.6 MB）、`linux-armv7l.tar.gz`（20.7 MB）、`windows-amd64.zip`（21.5 MB） | 上游打包结构（apimain + resources + conf + docs）。**前端是上游原版，没有「策略同步」菜单**；适合 ARM、Windows 或只要后端能力的场景 |
+| 多架构 deb（CI 出） | `rustdesk-api-server_1.1.16-strategy9_amd64.deb`<br>`rustdesk-api-server_1.1.16-strategy9_arm64.deb`<br>`rustdesk-api-server_1.1.16-strategy9_armhf.deb` | debian 包名体系，同样带的是上游原版前端 |
+| 校验 | `SHA256SUMS`（325 B） | 含 tar.gz / deb / rpm 三个完整包的 sha256 |
 
-下载后：
+**怎么选**
+
+1. x86_64 Linux 服务器、要后台「策略同步」菜单 → 第一行的完整包 tar.gz
+2. ARM（arm64 / armv7l）或 Windows → 多架构包，再按 4.2 第 6 步补 `strategy.html` 与前端补丁
+3. 习惯 apt/yum → 对应的 deb / rpm；装完仍需按 4.2 第 6 步补前端才能看到菜单
+
+**下载与校验**
 
 ```bash
-sha256sum -c SHA256SUMS
+curl -LO https://github.com/LiuHuanghai928/rustdesk-api/releases/download/v1.1.16-strategy9/rustdesk-api-strategy-1.1.16-strategy9-linux-amd64.tar.gz
+curl -LO https://github.com/LiuHuanghai928/rustdesk-api/releases/download/v1.1.16-strategy9/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
 ```
 
-**B. 从 CI Artifacts 取**：Actions → Run → 页面底部 Artifacts（需登录）。
+预期值（完整包）：`47847fb6bd87f05dba84d42b5f78f478afe1390e6ebb00fb9eced5e4e55c8b94`
 
-**C. 从现网服务器拉**：`scp root@120.55.88.185:/root/rd-strategy9/* .`
+**其他取包方式**
 
-**D. 源码编译**：见第五节。
+- CI Artifacts：Actions → 对应 Run → 页面底部 Artifacts（需登录，保留 90 天）
+- 现网服务器：`scp root@<你的服务器>:/root/rd-strategy9/* .`
+- 源码编译：见第五节
+
+> 前端产物 `admin-frontend.tgz` **不在任何发布包里**（约 5 MB，需 Node 22 构建）。所以完整包能直接给你「后端 + 策略页」，但左侧菜单需要按 4.2 第 6 步装一次前端。
 
 ### 4.2 全新安装（首次部署）
 
@@ -143,9 +163,10 @@ rustdesk:
 cd /root && tar xzf rustdesk-api-strategy-1.1.16-strategy9-linux-amd64.tar.gz
 cd rustdesk-api-strategy
 cp -f apimain /opt/rustdesk-api/apimain && chmod 755 /opt/rustdesk-api/apimain
+cp -f strategy.html /opt/rustdesk-api/resources/admin/strategy.html
 ```
 
-（用 deb/rpm 可跳过：`dpkg -i rustdesk-api_1.1.16_amd64.deb` / `rpm -ivh rustdesk-api-1.1.16-1.x86_64.rpm`，自动装到 `/opt/rustdesk-api`。）
+（用 deb/rpm 可跳过前两句：`dpkg -i rustdesk-api_1.1.16_amd64.deb` / `rpm -ivh rustdesk-api-1.1.16-1.x86_64.rpm`，自动装到 `/opt/rustdesk-api`；`strategy.html` 仍需手动拷进 `resources/admin/`。）
 
 **4. 首次启动，拿初始管理员密码**
 
@@ -177,13 +198,37 @@ WantedBy=multi-user.target
 systemctl daemon-reload && systemctl enable --now rustdesk-api
 ```
 
-**6. 装管理端（含策略菜单 + 策略页）**
+**6. 装管理端前端（左侧菜单「策略同步」的来源）**
+
+发布包里没有前端产物，三选一：
+
+- **A. 自己构建**（Node 22）
 
 ```bash
 git clone https://github.com/LiuHuanghai928/rustdesk-api.git /root/rd-api-src
-/root/rd-api-src/deploy/admin-frontend/install-admin-frontend.sh /root/admin-frontend.tgz
-cp -f /root/rd-api-src/deploy/strategy-sync/strategy.html /opt/rustdesk-api/resources/admin/strategy.html
+git clone https://github.com/lejianwen/rustdesk-api-web.git /root/rd-web && cd /root/rd-web
+git apply /root/rd-api-src/deploy/admin-frontend/web.patch
+mkdir -p src/views/strategy
+cp /root/rd-api-src/deploy/admin-frontend/views/strategy/index.vue src/views/strategy/index.vue
+npm i && NODE_ENV=production npm run build && cd dist && tar czf /root/admin-frontend.tgz .
 ```
+
+- **B. 从已装好的机器上取**
+
+```bash
+cd /opt/rustdesk-api/resources/admin && tar czf /root/admin-frontend.tgz .
+```
+
+- **C. 已有 `admin-frontend.tgz`**：直接下一步。
+
+装前端（脚本会自动备份旧 `admin` 为 `admin.bak-<时间戳>`）：
+
+```bash
+cd /root/rustdesk-api-strategy
+./install-admin-frontend.sh /root/admin-frontend.tgz
+```
+
+装完 `resources/admin/` 是新前端，`strategy.html` 在其中，打开后台即可看到「系统设置 → 策略同步」。
 
 **7. 接服务端 hbbs/hbbr**
 
@@ -212,7 +257,7 @@ cd rustdesk-api-strategy
 DEST_DIR=/opt/rustdesk-api SERVICE=rustdesk-api ./install.sh ./apimain
 
 # 3. 前端（菜单/页面无变化可跳过）
-/root/rd-api-src/deploy/admin-frontend/install-admin-frontend.sh /root/admin-frontend.tgz
+./install-admin-frontend.sh /root/admin-frontend.tgz
 ```
 
 `install.sh` 只做四件事：备份旧 `apimain` 与数据库 → 替换二进制 → 把 `strategy.html` 装进 `resources/admin/` → 重启并打一次自检。**不改 `conf/config.yaml`，不清 data。**
@@ -279,7 +324,26 @@ npm i && NODE_ENV=production npm run build
 cd dist && tar czf admin-frontend.tgz .   # 打 dist 里的内容
 ```
 
-**发新的 Release**：网页 Releases → Draft a new release → 新建标签如 `v1.1.16-strategy10` → Publish；CI 自动构建并挂四个产物。
+### 5.1 两个工作流，各管什么
+
+| 工作流 | 触发 | 产出 | 形态 |
+| --- | --- | --- | --- |
+| `.github/workflows/build-deb-rpm.yml` | 推 `v*` tag / 手动 | 完整包 tar.gz、`rustdesk-api_*.deb`、`*.rpm`、`SHA256SUMS`（4 个） | 带脚本、页面、文档，**推荐** |
+| `.github/workflows/build.yml`（上游自带） | 推 `v*.*.*` tag / 手动 | `linux-amd64/arm64/armv7l.tar.gz`、`windows-amd64.zip`、三个 deb（7 个） | 上游打包结构，前端为原版 |
+
+两者都在同一个 tag 上触发，所以同一个 Release 会同时挂两边产物，共 11 个资产。
+
+**权限坑（已修）**
+
+- 仓库必须开 **Settings → Actions → General → Workflow permissions = Read and write permissions**，否则 `softprops/action-gh-release` 报 `Resource not accessible by integration`（403），表现为“编译全成功、只有最后上传 Release 那步红”
+- `build.yml` 现在文件顶部显式声明 `permissions: contents: write`，且上传 Release 的步骤加了 `if: startsWith(github.ref, 'refs/tags/')`，手动非 tag 运行不会再报错
+- `build.yml` 的 Docker 推送需要 `DOCKER_USERNAME` / `DOCKER_ACCESS_TOKEN` secrets；本仓没有，已在 job 上加 `if: vars.ENABLE_DOCKER == 'true'` 默认跳过（需要时到 Settings → Variables 建 `ENABLE_DOCKER=true`）。所以 **Build 工作流里 docker 三个 job 显示 skipped 是预期行为**，不代表构建失败
+
+### 5.2 发新版本
+
+1. 提交代码到 master
+2. Releases → Draft a new release → 新建标签，例如 `v1.1.16-strategy10`（**不要用 `strategy.10` 这种「点 + 数字」写法，GitHub 网页会报 Invalid tag name**）
+3. Publish，两个工作流自动跑，约 6 分钟后 Release 上挂 11 个资产
 
 ---
 
@@ -294,7 +358,8 @@ deploy/admin-frontend/
   README.md  web.patch                       菜单集成说明 / 前端补丁
   views/strategy/index.vue                   新增页面组件
   install-admin-frontend.sh  rollback-admin-frontend.sh
-.github/workflows/build-deb-rpm.yml          CI：出 tar.gz / deb / rpm，打 tag 自动发 Release
+.github/workflows/build-deb-rpm.yml          CI：出完整包 tar.gz / deb / rpm，打 tag 自动发 Release
+.github/workflows/build.yml                  上游 CI：多架构 tar.gz / zip / deb（已补 permissions）
 model/strategy.go                            4 张表模型
 service/strategy.go                          26 键声明、四层合并、ACL → id-whitelist
 http/controller/admin/strategy.go            13 个管理接口
@@ -312,6 +377,8 @@ http/router/admin.go                         只追加路由，未改动上游�
 - 服务器地址、`key`、`ice-servers`、TLS/WS 系列、`2fa`、`bot`、`preset-*`、`enable-trusted-devices` 属客户端硬拦截，写了也不生效
 - 管理端前端是上游编译产物，上游升版后需重新 `git apply` 补丁再构建
 - 标签名不能带 `strategy.9` 这种「点 + 字母」组合（GitHub UI 报 Invalid tag name），统一用 `strategy9`
+- 前端产物不入包，见 4.2 第 6 步；不装前端只有 `/_admin/strategy.html` 独立页可用
+- CI 里 `linux-*.tar.gz`、`rustdesk-api-server_*.deb`、`windows-amd64.zip` 带的是上游原版前端，**没有策略菜单**
 - Pro 仍独有：原生分组下发 UI、告警推送、锁屏级强制
 
 ---
