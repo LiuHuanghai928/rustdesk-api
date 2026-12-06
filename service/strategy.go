@@ -43,7 +43,8 @@ var allowedPolicyKeys = map[string]bool{
 	"allow-auto-disconnect": true, "auto-disconnect-timeout": true, "allow-remove-wallpaper": true,
 	"allow-only-conn-window-open": true, "allow-scope-violation-close": true,
 	"allow-scope-violation-alarm": true,
-	"disable-udp": true, "hide-recording-button": true,
+	"disable-udp":                 true,
+	"hide-recording-button":       true,
 	"allow-auto-record-incoming": true, "allow-auto-record-outgoing": true,
 }
 
@@ -173,10 +174,10 @@ func (ss *StrategyService) ResolveForPeer(peer *model.Peer) map[string]string {
 	defs := []*model.Strategy{}
 	DB.Where("is_default = 1 AND enabled = 1").Order("priority asc, row_id asc").Find(&defs)
 
-	ss.mergeLayer(defs, opts)                                          // 全局默认
-	ss.mergeLayer(ss.strategiesFor("user", peer.UserId), opts)         // 账号
+	ss.mergeLayer(defs, opts)                                           // 全局默认
+	ss.mergeLayer(ss.strategiesFor("user", peer.UserId), opts)          // 账号
 	ss.mergeLayer(ss.strategiesFor("device_group", peer.GroupId), opts) // 设备分组
-	ss.mergeLayer(ss.strategiesFor("peer", peer.RowId), opts)          // 单设备
+	ss.mergeLayer(ss.strategiesFor("peer", peer.RowId), opts)           // 单设备
 
 	if wl, ok := ss.BuildIdWhitelist(peer); ok {
 		opts["id-whitelist"] = wl // ACL 托管，覆盖策略里手写的值
