@@ -102,7 +102,7 @@ jobs:
         run: |
           go install github.com/swaggo/swag/cmd/swag@latest
           swag init -g cmd/apimain.go --output docs/api --instanceName api --exclude http/controller/admin
-          swag init -g cmd/apimain.go --output docs/admin --instanceName admin --exclude http/controller/admin
+          swag init -g cmd/apimain.go --output docs/admin --instanceName admin --exclude http/controller/api
 
       - name: Build for ${{ matrix.job.goos }}-${{ matrix.job.platform }}
         run: |
@@ -235,6 +235,9 @@ jobs:
   docker:
     name: Push Docker Image
     needs: build
+    # 上游默认会推 Docker Hub / GHCR，但 fork 没有 DOCKER_USERNAME / DOCKER_ACCESS_TOKEN secrets，
+    # 三个 job 会报 Username and password required。在仓库 Variables 建 ENABLE_DOCKER=true 才启用。
+    if: vars.ENABLE_DOCKER == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
