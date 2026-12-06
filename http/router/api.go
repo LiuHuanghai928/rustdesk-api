@@ -71,6 +71,8 @@ func ApiInit(g *gin.Engine) {
 		frg.POST("/audit/conn", au.AuditConn)
 		//[method:POST] [uri:/api/audit/file]
 		frg.POST("/audit/file", au.AuditFile)
+		//[method:POST] [uri:/api/audit/alarm]
+		frg.POST("/audit/alarm", au.AuditAlarm)
 	}
 
 	frg.Use(middleware.RustAuth())
