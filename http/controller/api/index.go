@@ -50,16 +50,28 @@ func (i *Index) Heartbeat(c *gin.Context) {
 		return
 	}
 	peer := service.AllService.PeerService.FindById(info.Id)
-	if peer == nil || peer.RowId == 0 {
-		c.JSON(http.StatusOK, gin.H{})
-		return
+	known := peer != nil && peer.RowId > 0
+	if !known {
+		// 未登录/未注册设备（MUST_LOGIN=N 场景）也要能收到全局策略
+		peer = &model.Peer{Id: info.Id}
 	}
 	//如果在40s以内则不更新
-	if time.Now().Unix()-peer.LastOnlineTime >= 30 {
+	if known && time.Now().Unix()-peer.LastOnlineTime >= 30 {
 		upp := &model.Peer{RowId: peer.RowId, LastOnlineTime: time.Now().Unix(), LastOnlineIp: c.ClientIP()}
 		service.AllService.PeerService.Update(upp)
 	}
-	c.JSON(http.StatusOK, gin.H{})
+	// 策略下发：客户端仅在响应含 strategy 时才落盘
+	resp := gin.H{}
+	ver := service.AllService.StrategyService.PolicyVersion()
+	if ver > 0 {
+		mode := service.AllService.StrategyService.Mode()
+		if mode == "enforce" || ver > info.ModifiedAt {
+			opts := service.AllService.StrategyService.ResolveForPeer(peer)
+			resp["strategy"] = gin.H{"config_options": opts, "extra": gin.H{}}
+			resp["modified_at"] = ver
+		}
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 // Version 版本
