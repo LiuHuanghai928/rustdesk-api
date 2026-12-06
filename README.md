@@ -1,335 +1,198 @@
-# RustDesk API
+# RustDesk API · 自建增强版
 
-[English Doc](README_EN.md)
+基于 [lejianwen/rustdesk-api](https://github.com/lejianwen/rustdesk-api) 的二次开发分支。目标是在**不买 Pro、不改客户端**的前提下，用官方客户端已有的策略通道补齐 Pro 的两项能力：
 
-本项目使用 Go 实现了 RustDesk 的 API，并包含了 Web Admin 和 Web 客户端。
+- **安全策略同步**：后台下发 `config_options`，客户端 15s 内生效并被持续回弹
+- **设备级访问控制**：按账号/设备白名单限制谁可以连某台设备，被拒连接入告警库
 
+两者都已做成后台左侧菜单里的「系统设置 → 策略同步」，不用敲 curl。
 
-<div align=center>
-<img src="https://img.shields.io/badge/golang-1.22-blue"/>
-<img src="https://img.shields.io/badge/gin-v1.9.0-lightBlue"/>
-<img src="https://img.shields.io/badge/gorm-v1.25.7-green"/>
-<img src="https://img.shields.io/badge/swag-v1.16.3-yellow"/>
-<img src="https://goreportcard.com/badge/github.com/lejianwen/rustdesk-api/v2"/>
-<img src="https://github.com/lejianwen/rustdesk-api/actions/workflows/build.yml/badge.svg"/>
-</div>
+---
 
-## 搭配[lejianwen/rustdesk-server]使用更佳。
-> [lejianwen/rustdesk-server]fork自RustDesk Server官方仓库
-> 1. 解决了使用API链接超时问题
-> 2. 可以强制登录后才能发起链接
-> 3. 支持客户端websocket
+## 一、版本一览
 
+| 组件 | 版本 | 来源 / 说明 |
+| --- | --- | --- |
+| RustDesk Server（hbbs / hbbr） | **1.1.16** | [官方 releases](https://github.com/rustdesk/rustdesk-server/releases)；生产机实测 `/usr/bin/hbbs -V` = 1.1.16 |
+| RustDesk 客户端 | **1.5.x**（实测 1.5.3 派生版） | [官方 releases](https://github.com/rustdesk/rustdesk/releases)；策略通道见客户端 `src/hbbs_http/sync.rs` |
+| 本仓 API | master（基线 upstream `c5687e1` 之上追加 11 个提交） | 本仓；Go **1.22** / gin 1.9.0 / gorm 1.25.7 |
+| 管理端前端 | `rustdesk-api-web` **v1.2.0**（`3998c2a`，2025-08-31） | [lejianwen/rustdesk-api-web](https://github.com/lejianwen/rustdesk-api-web)；构建用 Node **22** |
+| 部署包 | `strategy.8`（tar.gz / deb） | 构建产物不进 git，见下文「四、快速链接」 |
+| 数据库 | SQLite（`gorm.type: sqlite`） | 也可切 MySQL，见上游配置说明 |
 
+---
 
-# 特性
+## 二、快速链接
 
-- PC端API
-    - 个人版API
-    - 登录
-    - 地址簿
-    - 群组
-    - 授权登录
-      - 支持`github`, `google` 和 `OIDC` 登录，
-      - 支持`web后台`授权登录
-      - 支持`LDAP`(AD和OpenLDAP已测试), 如果API Server配置了LDAP
-    - i18n
-- Web Admin
-    - 用户管理
-    - 设备管理
-    - 地址簿管理
-    - 标签管理
-    - 群组管理
-    - Oauth 管理
-    - 配置LDAP, 配置文件或者环境变量
-    - 登录日志
-    - 链接日志
-    - 文件传输日志
-    - 快速使用web client
-    - i18n
-    - 通过 web client 分享给游客
-    - server控制(一些官方的简单的指令 [WIKI](https://github.com/lejianwen/rustdesk-api/wiki/Rustdesk-Command))
-- Web Client
-    - 自动获取API server
-    - 自动获取ID服务器和KEY
-    - 自动获取地址簿
-    - 游客通过临时分享链接直接远程到设备
-- CLI
-    - 重置管理员密码
+**运行中的实例**
 
-## 功能
+- 后台首页：<http://www.mycloudserver.top:21114/_admin/#/>
+- 策略同步页（菜单入口）：后台左侧「系统设置 → 策略同步」，即 `#/strategy`
+- 策略同步页（独立地址）：<http://www.mycloudserver.top:21114/_admin/strategy.html>
+- 服务端 ID / Relay：`rustdesk.mycloudserver.top:21116` / `rustdesk.mycloudserver.top:21117`
 
+**本仓文档与脚本**
 
-### API 服务 
-基本实现了PC端基础的接口。支持Personal版本接口，可以通过配置文件`rustdesk.personal`或环境变量`RUSTDESK_API_RUSTDESK_PERSONAL`来控制是否启用
+- 方案说明：[`docs/strategy-sync.md`](docs/strategy-sync.md)（能力来源、下发键、合并顺序、验证用例）
+- 服务端部署：[`deploy/strategy-sync/README.txt`](deploy/strategy-sync/README.txt)、`install.sh`、`rollback.sh`
+- 页面源文件：[`deploy/strategy-sync/strategy.html`](deploy/strategy-sync/strategy.html)
+- 菜单集成：[`deploy/admin-frontend/README.md`](deploy/admin-frontend/README.md)、`web.patch`
 
-<table>
-    <tr>
-      <td width="50%" align="center" colspan="2"><b>登录</b></td>
-    </tr>
-    <tr>
-        <td width="50%" align="center" colspan="2"><img src="docs/pc_login.png"></td>
-    </tr>
-     <tr>
-      <td width="50%" align="center"><b>地址簿</b></td>
-      <td width="50%" align="center"><b>群组</b></td>
-    </tr>
-    <tr>
-        <td width="50%" align="center"><img src="docs/pc_ab.png"></td>
-        <td width="50%" align="center"><img src="docs/pc_gr.png"></td>
-    </tr>
-</table>
+**上游与官方**
 
-### Web Admin:
+- 上游 API 仓：<https://github.com/lejianwen/rustdesk-api>（[WIKI](https://github.com/lejianwen/rustdesk-api/wiki) / [Releases](https://github.com/lejianwen/rustdesk-api/releases) / [原版 README](https://github.com/lejianwen/rustdesk-api/blob/master/README.md)）
+- 配套服务端 fork：<https://github.com/lejianwen/rustdesk-server>（解决链接超时、可强制登录、支持 WS）
+- 管理端前端：<https://github.com/lejianwen/rustdesk-api-web>
+- 官方服务端：<https://github.com/rustdesk/rustdesk-server>（[releases](https://github.com/rustdesk/rustdesk-server/releases)）
+- 官方客户端：<https://github.com/rustdesk/rustdesk/releases>
 
-* 使用前后端分离，提供用户友好的管理界面，主要用来管理和展示。前端代码在[rustdesk-api-web](https://github.com/lejianwen/rustdesk-api-web)
+---
 
-* 后台访问地址是`http://<your server>[:port]/_admin/`
-* 初次安装管理员为用户名为`admin`，密码将在控制台打印，可以通过[命令行](#CLI)更改密码
+## 三、本仓新增能力
 
-  ![img.png](./docs/init_admin_pwd.png)
+### 3.1 安全策略同步
 
-1. 管理员界面
-   ![web_admin](docs/web_admin.png)
-2. 普通用户界面
-   ![web_user](docs/web_admin_user.png)
+- 策略模板 CRUD（`strategies.config_options` 存 JSON），支持勾选「全局默认」
+- 四层合并：`global-default → user → device_group → peer`，同层按 `priority asc` 后写覆盖
+- 心跳 `POST /api/heartbeat` 响应带 `strategy`，`enforce` 模式每次心跳都下发；`lazy` 仅版本变更后下发一次
+- 26 个核心键全量声明、扩展键白名单、客户端硬拦截黑名单永不下发
+- 单设备「预览最终下发配置」，改前先看效果
 
-3. 每个用户可以多个地址簿，也可以将地址簿共享给其他用户
-4. 分组可以自定义，方便管理，暂时支持两种类型: `共享组` 和 `普通组`
-5. 可以直接打开webclient，方便使用；也可以分享给游客，游客可以直接通过webclient远程到设备
-6. Oauth,支持了`Github`, `Google` 以及 `OIDC`, 需要创建一个`OAuth App`，然后配置到后台
-    - 对于`Google` 和 `Github`, `Issuer` 和 `Scopes`不需要填写.
-    - 对于`OIDC`, `Issuer`是必须的。`Scopes`是可选的，默认为 `openid,profile,email`. 确保可以获取 `sub`,`email` 和`preferred_username`
-    - `github oauth app`在`Settings`->`Developer settings`->`OAuth Apps`->`New OAuth App`
-      中创建,地址 [https://github.com/settings/developers](https://github.com/settings/developers)
-    - `Authorization callback URL`填写`http://<your server[:port]>/api/oidc/callback`
-      ，比如`http://127.0.0.1:21114/api/oidc/callback`
-7. 登录日志
-8. 链接日志
-9. 文件传输日志
-10. server控制
+### 3.2 设备级访问控制
 
-  - `简易模式`,已经界面化了一些简单的指令，可以直接在后台执行
-    ![rustdesk_command_simple](./docs/rustdesk_command_simple.png)
+- 每设备一条规则：`allow_all` + 允许的账号 ID + 允许的 RustDesk ID
+- 保存后自动合入 `id-whitelist`，客户端连接阶段强制校验，拒绝时回 `Your ID is blocked by the peer`
+- 被拒记录按 `kind=10` 入库，后台「告警」页可筛；补了 `POST /api/audit/alarm`（原 apimain 只有 `/audit/conn`、`/audit/file`，alarm 直接 404）
 
-  - `高级模式`,直接在后台执行指令
-      * 可以官方指令
-      * 可以添加自定义指令
-      * 可以执行自定义指令
+### 3.3 接口一览
 
- 
-11. **LDAP 支持**, 当在API Server上设置了LDAP(已测试AD和LDAP),可以通过LDAP中的用户信息进行登录 https://github.com/lejianwen/rustdesk-api/issues/114 ,如果LDAP验证失败，返回本地用户
+`GET  /api/admin/strategy/config`、`POST setConfig`、`GET list`、`POST create` / `update` / `delete`、`POST link` / `unlink`、`GET preview/:id`、`GET /api/admin/access/rule/:id`、`POST /api/admin/access/save`、`GET /api/admin/access/alarms`，共 13 个。详细字段见 [`docs/strategy-sync.md`](docs/strategy-sync.md)。
 
-### Web Client:
+### 3.4 界面
 
-1. 如果已经登录了后台，web client将自动直接登录
-2. 如果没登录后台，点击右上角登录即可，api server已经自动配置好了
-3. 登录后，会自动同步ID服务器和KEY
-4. 登录后，会将地址簿自动保存到web client中，方便使用
+- 后台菜单入口：`/_admin/#/` → 系统设置 → 策略同步（同源 iframe 加载，复用后台登录态，无需二次登录）
+- 独立页 `/_admin/strategy.html` 也可直接用，账号密码或 api-token 任选；带 `?embed=1` 时自动收起头部
+- 页面内「插入配置键…」下拉按 6 类分组、显示「键 —— 中文含义」，「键中文说明（对照表）」可展开 33 个键的完整说明，方便非技术同学直接配
 
+---
 
-### 自动化文档: 使用 Swag 生成 API 文档，方便开发者理解和使用 API。
+## 四、部署与升级
 
-1. 后台文档 `<youer server[:port]>/admin/swagger/index.html`
-2. PC端文档 `<youer server[:port]>/swagger/index.html`
-   ![api_swag](docs/api_swag.png)
+### 4.1 本机实际布局
 
-### CLI
+```
+/usr/bin/hbbs, /usr/bin/hbbr          1.1.16
+/etc/rustdesk-server/server.conf      MUST_LOGIN=Y, RELAY=rustdesk.mycloudserver.top:21117
+/opt/rustdesk-api/apimain             本仓编译产物（换过，旧版 apimain.bak.orig）
+/opt/rustdesk-api/conf/config.yaml    api-addr 0.0.0.0:21114, gorm sqlite, token-expire 168h
+/opt/rustdesk-api/data/rustdeskapi.db SQLite 数据
+/opt/rustdesk-api/resources/admin     管理端前端（含「策略同步」菜单）
+/opt/rustdesk-api/resources/admin/strategy.html  策略页
+```
+
+### 4.2 安装 / 升级
 
 ```bash
-# 查看帮助
-./apimain -h
+# 1. 解包（包里已有 apimain、install.sh、strategy.html）
+cd /root && tar xzf rustdesk-api-strategy-1.1.16-strategy.8-linux-amd64.tar.gz
+cd rustdesk-api-strategy
+
+# 2. 安装（自动备份旧二进制与数据库）
+DEST_DIR=/opt/rustdesk-api SERVICE=rustdesk-api ./install.sh ./apimain
+
+# 3. 管理端菜单（可选，装过就跳过）
+/opt/rustdesk-api/resources/install-admin-frontend.sh /root/admin-frontend.tgz
 ```
 
-#### 重置管理员密码
+### 4.3 验证
+
 ```bash
-./apimain reset-admin-pwd <pwd>
+systemctl status rustdesk-api --no-pager
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:21114/_admin/
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:21114/_admin/strategy.html
+curl -s http://127.0.0.1:21114/api/version     # 确认进程已换新
 ```
 
-## 安装与运行
+三个 200 即正常；再打开后台「系统设置 → 策略同步」，应能看到设备数 > 0。
 
-### 相关配置
+### 4.4 回滚
 
-* [配置文件](./conf/config.yaml)
-* 参考`conf/config.yaml`配置文件，修改相关配置。
-* 如果`gorm.type`是`sqlite`，则不需要配置mysql相关配置。
-* 语言如果不设置默认为`zh-CN`
-
-### 环境变量
-环境变量和配置文件`conf/config.yaml`中的配置一一对应，变量名前缀是`RUSTDESK_API`
-下面表格并未全部列出，可以参考`conf/config.yaml`中的配置。
-
-| 变量名                                                    | 说明                                                                             | 示例                           |
-|--------------------------------------------------------|--------------------------------------------------------------------------------|------------------------------|
-| TZ                                                     | 时区                                                                             | Asia/Shanghai                |
-| RUSTDESK_API_LANG                                      | 语言                                                                             | `en`,`zh-CN`                 |
-| RUSTDESK_API_APP_WEB_CLIENT                            | 是否启用web-client; 1:启用,0:不启用; 默认启用                                               | 1                            |
-| RUSTDESK_API_APP_REGISTER                              | 是否开启注册; `true`, `false`  默认`false`                                             | `false`                      |
-| RUSTDESK_API_APP_SHOW_SWAGGER                          | 是否可见swagger文档;`1`显示，`0`不显示，默认`0`不显示                                            | `1`                          |
-| RUSTDESK_API_APP_TOKEN_EXPIRE                          | token有效时长                                                                      | `168h`                       |
-| RUSTDESK_API_APP_DISABLE_PWD_LOGIN                     | 是否禁用密码登录;  `true`, `false`  默认`false`                                          | `false`                      |
-| RUSTDESK_API_APP_REGISTER_STATUS                       | 注册用户默认状态; 1 启用，2 禁用, 默认 1                                                      | `1`                          |
-| RUSTDESK_API_APP_CAPTCHA_THRESHOLD                     | 验证码触发次数; -1 不启用， 0 一直启用， >0 登录错误次数后启用 ;默认 `3`                                  | `3`                          |
-| RUSTDESK_API_APP_BAN_THRESHOLD                         | 封禁IP触发次数; 0 不启用, >0 登录错误次数后封禁IP; 默认 `0`                                        | `0`                          |
-| -----ADMIN配置-----                                      | ----------                                                                     | ----------                   |
-| RUSTDESK_API_ADMIN_TITLE                               | 后台标题                                                                           | `RustDesk Api Admin`         |
-| RUSTDESK_API_ADMIN_HELLO                               | 后台欢迎语，可以使用`html`                                                               |                              |
-| RUSTDESK_API_ADMIN_HELLO_FILE                          | 后台欢迎语文件，如果内容多，使用文件更方便。<br>会覆盖`RUSTDESK_API_ADMIN_HELLO`                        | `./conf/admin/hello.html`    |
-| -----GIN配置-----                                        | ----------                                                                     | ----------                   |
-| RUSTDESK_API_GIN_TRUST_PROXY                           | 信任的代理IP列表，以`,`分割，默认信任所有                                                        | 192.168.1.2,192.168.1.3      |
-| -----GORM配置-----                                       | ----------                                                                     | ---------------------------  |
-| RUSTDESK_API_GORM_TYPE                                 | 数据库类型sqlite或者mysql，默认sqlite                                                    | sqlite                       |
-| RUSTDESK_API_GORM_MAX_IDLE_CONNS                       | 数据库最大空闲连接数                                                                     | 10                           |
-| RUSTDESK_API_GORM_MAX_OPEN_CONNS                       | 数据库最大打开连接数                                                                     | 100                          |
-| RUSTDESK_API_RUSTDESK_PERSONAL                         | 是否启用个人版API， 1:启用,0:不启用； 默认启用                                                   | 1                            |
-| -----MYSQL配置-----                                      | ----------                                                                     | ----------                   |
-| RUSTDESK_API_MYSQL_USERNAME                            | mysql用户名                                                                       | root                         |
-| RUSTDESK_API_MYSQL_PASSWORD                            | mysql密码                                                                        | 111111                       |
-| RUSTDESK_API_MYSQL_ADDR                                | mysql地址                                                                        | 192.168.1.66:3306            |
-| RUSTDESK_API_MYSQL_DBNAME                              | mysql数据库名                                                                      | rustdesk                     |
-| RUSTDESK_API_MYSQL_TLS                             | 是否启用TLS, 可选值: `true`, `false`, `skip-verify`, `custom` | `false`                      |
-| -----RUSTDESK配置-----                                   | ----------                                                                     | ----------                   |
-| RUSTDESK_API_RUSTDESK_ID_SERVER                        | Rustdesk的id服务器地址                                                               | 192.168.1.66:21116           |
-| RUSTDESK_API_RUSTDESK_RELAY_SERVER                     | Rustdesk的relay服务器地址                                                            | 192.168.1.66:21117           |
-| RUSTDESK_API_RUSTDESK_API_SERVER                       | Rustdesk的api服务器地址                                                              | http://192.168.1.66:21114    |
-| RUSTDESK_API_RUSTDESK_KEY                              | Rustdesk的key                                                                   | 123456789                    |
-| RUSTDESK_API_RUSTDESK_KEY_FILE                         | Rustdesk存放key的文件                                                               | `./conf/data/id_ed25519.pub` |
-| RUSTDESK_API_RUSTDESK_WEBCLIENT<br/>_MAGIC_QUERYONLINE | Web client v2 中是否启用新的在线状态查询方法; `1`:启用,`0`:不启用,默认不启用                            | `0`                          |
-| RUSTDESK_API_RUSTDESK_WS_HOST                          | 自定义Websocket Host                                                              | `wss://192.168.1.123:1234`   |
-| ----PROXY配置-----                                       | ----------                                                                     | ----------                   |
-| RUSTDESK_API_PROXY_ENABLE                              | 是否启用代理:`false`, `true`                                                         | `false`                      |
-| RUSTDESK_API_PROXY_HOST                                | 代理地址                                                                           | `http://127.0.0.1:1080`      |
-| ----JWT配置----                                          | --------                                                                       | --------                     |
-| RUSTDESK_API_JWT_KEY                                   | 自定义JWT KEY,为空则不启用JWT<br/>如果没使用`lejianwen/rustdesk-server`中的`MUST_LOGIN`，建议设置为空 |                              |
-| RUSTDESK_API_JWT_EXPIRE_DURATION                       | JWT有效时间                                                                        | `168h`                       |
-
-
-### 运行
-
-#### docker运行
-
-1. 直接docker运行,配置可以通过挂载配置文件`/app/conf/config.yaml`来修改,或者通过环境变量覆盖配置文件中的配置
-
-    ```bash
-    docker run -d --name rustdesk-api -p 21114:21114 \
-    -v /data/rustdesk/api:/app/data \
-    -e TZ=Asia/Shanghai \
-    -e RUSTDESK_API_LANG=zh-CN \
-    -e RUSTDESK_API_RUSTDESK_ID_SERVER=192.168.1.66:21116 \
-    -e RUSTDESK_API_RUSTDESK_RELAY_SERVER=192.168.1.66:21117 \
-    -e RUSTDESK_API_RUSTDESK_API_SERVER=http://192.168.1.66:21114 \
-    -e RUSTDESK_API_RUSTDESK_KEY=<key> \
-    lejianwen/rustdesk-api
-    ```
-
-2. 使用`docker compose`，参考[WIKI](https://github.com/lejianwen/rustdesk-api/wiki)
-
-#### 下载release直接运行
-
-[下载地址](https://github.com/lejianwen/rustdesk-api/releases)
-
-#### 源码安装
-
-1. 克隆仓库
-   ```bash
-   git clone https://github.com/lejianwen/rustdesk-api.git
-   cd rustdesk-api
-   ```
-
-2. 安装依赖
-
-    ```bash
-    go mod tidy
-    #安装swag，如果不需要生成文档，可以不安装
-    go install github.com/swaggo/swag/cmd/swag@latest
-    ```
-
-3. 编译后台前端，前端代码在[rustdesk-api-web](https://github.com/lejianwen/rustdesk-api-web)中
-   ```bash
-   cd resources
-   mkdir -p admin
-   git clone https://github.com/lejianwen/rustdesk-api-web
-   cd rustdesk-api-web
-   npm install
-   npm run build
-   cp -ar dist/* ../admin/
-   ```
-4. 运行
-    ```bash
-    #直接运行
-    go run cmd/apimain.go
-    #或者使用generate_api.go生成api并运行
-    go generate generate_api.go
-    ```
-   > 注意：使用 `go run` 或编译后的二进制时，当前目录下必须存在 `conf` 和 `resources`
-   > 目录。如果在其他目录运行，可通过 `-c` 和环境变量
-   > `RUSTDESK_API_GIN_RESOURCES_PATH` 指定绝对路径，例如：
-   > ```bash
-   > RUSTDESK_API_GIN_RESOURCES_PATH=/opt/rustdesk-api/resources ./apimain -c /opt/rustdesk-api/conf/config.yaml
-   > ```
-5. 编译，如果想自己编译,先cd到项目根目录，然后windows下直接运行`build.bat`,linux下运行`build.sh`,编译后会在`release`
-   目录下生成对应的可执行文件。直接运行编译后的可执行文件即可。
-
-6. 打开浏览器访问`http://<your server[:port]>/_admin/`，默认用户名密码为`admin`，请及时更改密码。
-
-
-#### 使用`lejianwen/server-s6`镜像运行
-
-- 已解决链接超时问题
-- 可以强制登录后才能发起链接
-- github https://github.com/lejianwen/rustdesk-server
-
-```yaml
- networks:
-   rustdesk-net:
-     external: false
- services:
-   rustdesk:
-     ports:
-       - 21114:21114
-       - 21115:21115
-       - 21116:21116
-       - 21116:21116/udp
-       - 21117:21117
-       - 21118:21118
-       - 21119:21119
-     image: lejianwen/rustdesk-server-s6:latest
-     environment:
-       - RELAY=<relay_server[:port]>
-       - ENCRYPTED_ONLY=1
-       - MUST_LOGIN=N
-       - TZ=Asia/Shanghai
-       - RUSTDESK_API_RUSTDESK_ID_SERVER=<id_server[:21116]>
-       - RUSTDESK_API_RUSTDESK_RELAY_SERVER=<relay_server[:21117]>
-       - RUSTDESK_API_RUSTDESK_API_SERVER=http://<api_server[:21114]>
-       - RUSTDESK_API_KEY_FILE=/data/id_ed25519.pub
-       - RUSTDESK_API_JWT_KEY=xxxxxx # jwt key
-     volumes:
-       - /data/rustdesk/server:/data
-       - /data/rustdesk/api:/app/data #将数据库挂载
-     networks:
-       - rustdesk-net
-     restart: unless-stopped
-       
+```bash
+cd /opt/rustdesk-api && ./rollback.sh                 # 服务端二进制 + 数据库
+cd /opt/rustdesk-api/resources && ./rollback-admin-frontend.sh   # 管理端前端
 ```
 
+---
 
-## 其他
+## 五、从源码构建
 
-- [WIKI](https://github.com/lejianwen/rustdesk-api/wiki)
-- [链接超时问题](https://github.com/lejianwen/rustdesk-api/issues/92)
-- [修改客户端ID](https://github.com/abdullah-erturk/RustDesk-ID-Changer)
-- [webclient来源](https://hub.docker.com/r/keyurbhole/flutter_web_desk)
+**后端**（Go 1.22）
 
+```bash
+git clone https://github.com/LiuHuanghai928/rustdesk-api.git
+cd rustdesk-api
+go mod tidy && ./build.sh          # Windows 用 build.bat，产物在 release/
+```
 
-## 鸣谢
+**前端**（Node 22，含策略菜单）
 
-感谢所有做过贡献的人!
+```bash
+git clone https://github.com/lejianwen/rustdesk-api-web.git
+cd rustdesk-api-web
+git apply /path/to/deploy/admin-frontend/web.patch
+mkdir -p src/views/strategy
+cp /path/to/deploy/admin-frontend/views/strategy/index.vue src/views/strategy/index.vue
+npm i && NODE_ENV=production npm run build
+cd dist && tar czf admin-frontend.tgz .   # 注意打 dist 里的内容
+```
 
-<a href="https://github.com/lejianwen/rustdesk-api/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=lejianwen/rustdesk-api" />
-</a>
+`web.patch` 只含已跟踪文件改动，**新增的 `index.vue` 必须单独拷**。
 
-## 感谢你的支持！如果这个项目对你有帮助，请点个⭐️鼓励一下，谢谢！
+---
 
-[lejianwen/rustdesk-server]: https://github.com/lejianwen/rustdesk-server
+## 六、目录结构（本仓新增部分）
+
+```
+docs/strategy-sync.md                        方案说明
+deploy/strategy-sync/
+  README.txt                                 装包说明
+  install.sh / rollback.sh                   安装 / 回滚
+  strategy.html                              策略配置页（单文件）
+deploy/admin-frontend/
+  README.md                                  菜单集成说明
+  web.patch                                  对 rustdesk-api-web 的 diff
+  views/strategy/index.vue                   新增页面组件
+  install-admin-frontend.sh / rollback-admin-frontend.sh
+model/strategy.go                            4 张表模型
+service/strategy.go                          26 键声明、四层合并、ACL → id-whitelist
+http/controller/admin/strategy.go            13 个管理接口
+http/controller/api/index.go                 心跳下发 strategy
+http/controller/api/audit.go                 /audit/alarm 落库
+http/router/admin.go                         只追加路由，未改动上游绑定
+```
+
+---
+
+## 七、已知边界
+
+- 策略不锁客户端设置 UI，只能靠重复下发强制；用户断网自行修改仍可短期生效
+- `id-whitelist` 超过 200 个 ID 时本轮放弃下发
+- 服务器地址、`key`、`ice-servers`、TLS/WS 系列、`2fa`、`bot`、`preset-*`、`enable-trusted-devices` 属客户端硬拦截，写了也不生效
+- 管理端前端是上游编译产物，上游升版后需重新 `git apply` 补丁再构建，否则入口 chunk 哈希变了会 404
+- Pro 仍独有：原生分组下发 UI、告警推送、锁屏级强制
+
+---
+
+## 八、上游原版说明
+
+本仓其余功能（用户/地址簿/分组/Oauth/LDAP/日志/Web Client/Swagger）与上游一致，配置项与环境变量请直接看上游文档：
+
+- [上游 README（中文）](https://github.com/lejianwen/rustdesk-api/blob/master/README.md)
+- [README_EN.md](README_EN.md)（本仓保留的上游英文说明）
+- [配置文件 conf/config.yaml](conf/config.yaml)
+
+---
+
+## 九、授权
+
+上游为 MIT，本仓二次开发部分同样遵循 MIT，版权归原作者。
