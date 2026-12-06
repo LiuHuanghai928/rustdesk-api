@@ -1,21 +1,25 @@
 # 策略同步 & 设备级访问控制 · 服务端安装包
 # ============================================
 
+发布版本：1.1.16-strategy9
+下载地址：https://github.com/LiuHuanghai928/rustdesk-api/releases
+
 本目录是「纯 OSS 补 Pro 能力」的服务端部分：不买 Pro、不改客户端，
 用官方客户端已有的心跳策略通道下发 config_options，并用 id-whitelist 做设备级访问控制。
 
 包内文件
 --------
-  apimain            改过的 RustDesk API 服务端二进制（linux/amd64）
-  install.sh         安装脚本：备份旧二进制与数据库 -> 换二进制 -> 装页面 -> 重启 -> 自检
-  rollback.sh        回滚二进制与数据库
-  strategy.html      策略配置页（单文件，原生 JS）
-  strategy-sync.md   方案说明（能力来源、下发键、合并顺序、验证用例）
-  admin-frontend.tgz 管理端前端产物（含左侧菜单「策略同步」），可选
+  apimain                         改过的 RustDesk API 服务端二进制（linux/amd64，静态）
+  install.sh                      备份旧二进制与数据库 -> 换二进制 -> 装页面 -> 重启 -> 自检
+  rollback.sh                     回滚二进制与数据库
+  strategy.html                   策略配置页（单文件，原生 JS）
+  strategy-sync.md                方案说明（能力来源、下发键、合并顺序、验证用例）
+  install-admin-frontend.sh       管理端前端（含左侧菜单「策略同步」）安装脚本
+  rollback-admin-frontend.sh      前端回滚
 
-快速安装
---------
-  cd /root && tar xzf rustdesk-api-strategy-1.1.16-strategy.8-linux-amd64.tar.gz
+快速安装 / 升级
+---------------
+  cd /root && tar xzf rustdesk-api-strategy-1.1.16-strategy9-linux-amd64.tar.gz
   cd rustdesk-api-strategy
   DEST_DIR=/opt/rustdesk-api SERVICE=rustdesk-api ./install.sh ./apimain
 
