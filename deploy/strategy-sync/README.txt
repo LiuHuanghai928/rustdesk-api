@@ -1,16 +1,16 @@
 # 策略同步 & 设备级访问控制 · 服务端安装包
 # ============================================
 
-发布版本：1.1.16-strategy9
-发布页　：https://github.com/LiuHuanghai928/rustdesk-api/releases/tag/v1.1.16-strategy9
+版本　：1.1.16-strategy9
+发布页：https://github.com/LiuHuanghai928/rustdesk-api/releases/tag/v1.1.16-strategy9
 全部发布：https://github.com/LiuHuanghai928/rustdesk-api/releases
 
-本目录是「纯 OSS 补 Pro 能力」的服务端部分：不买 Pro、不改客户端，
-用官方客户端已有的心跳策略通道下发 config_options，并用 id-whitelist 做设备级访问控制。
+本目录是服务端部分：不买 Pro、不改客户端，用客户端已有的心跳策略通道下发 config_options，
+并用 id-whitelist 做设备级访问控制。
 
 包内文件
 --------
-  apimain                         改过的 RustDesk API 服务端二进制（linux/amd64，静态）
+  apimain                         本仓编译的 API 服务端二进制（linux/amd64，静态）
   install.sh                      备份旧二进制与数据库 -> 换二进制 -> 装页面 -> 重启 -> 自检
   rollback.sh                     回滚二进制与数据库
   strategy.html                   策略配置页（单文件，原生 JS）
@@ -22,12 +22,12 @@
 注意：包内不含前端产物 admin-frontend.tgz（需 Node 22 构建，体积大）。
       只装本包 = 后端 + 独立页；左侧菜单需要另行装一次前端，见下文。
 
-Release 上的 11 个资产怎么选
+Release 上 11 个资产怎么选
 ---------------------------
   rustdesk-api-strategy-1.1.16-strategy9-linux-amd64.tar.gz   14.5 MB  完整包（本包，含脚本与页面）← 推荐
   rustdesk-api_1.1.16_amd64.deb / rustdesk-api-1.1.16-1.x86_64.rpm    系统包，装到 /opt/rustdesk-api
-  linux-amd64/arm64/armv7l.tar.gz、windows-amd64.zip                   多架构原生包（CI 出，前端为上游原版，无策略菜单）
-  rustdesk-api-server_1.1.16-strategy9_{amd64,arm64,armhf}.deb        多架构 deb（同上，无策略菜单）
+  linux-amd64/arm64/armv7l.tar.gz、windows-amd64.zip                   多架构包（前端为基础版，无策略菜单）
+  rustdesk-api-server_1.1.16-strategy9_{amd64,arm64,armhf}.deb        多架构 deb（同上）
   SHA256SUMS                                                         完整包的校验清单
 
 下载与校验
@@ -52,7 +52,7 @@ Release 上的 11 个资产怎么选
 --------------------------
   ./install-admin-frontend.sh /root/admin-frontend.tgz
   # 没有 tgz 时二选一：
-  #   a) 用仓库 deploy/admin-frontend/ 的补丁在 Node 22 下构建
+  #   a) 用仓库 deploy/admin-frontend/ 的补丁在 Node 22 下构建（基线 v1.2.0）
   #   b) 从已装好的机器取：cd /opt/rustdesk-api/resources/admin && tar czf /root/admin-frontend.tgz .
 
 装完验证

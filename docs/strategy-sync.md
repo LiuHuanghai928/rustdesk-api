@@ -1,21 +1,24 @@
 # 策略同步与设备级访问控制（纯 OSS 方案）
 
-目标：在不购买 Pro、不修改客户端的前提下，用官方客户端已有的策略通道补齐两项能力。
+本仓在自建 RustDesk 服务端的基础上，用客户端已有的心跳策略通道补齐两项能力，不需要购买 Pro，也不需要改客户端。
 
-发布包：**1.1.16-strategy9** — <https://github.com/LiuHuanghai928/rustdesk-api/releases/tag/v1.1.16-strategy9>
-（完整包 `rustdesk-api-strategy-1.1.16-strategy9-linux-amd64.tar.gz` 内已带本文档、安装脚本与 `strategy.html`；
-其余多架构包、deb/rpm 的差别见仓库 README 4.1）
+适用范围：本仓 **1.1.16-strategy9** 及之后的构建；配套 RustDesk 服务端（hbbs/hbbr）**1.1.16**、客户端 **1.5.x**。
+
+发布包：<https://github.com/LiuHuanghai928/rustdesk-api/releases/tag/v1.1.16-strategy9>
+（完整包 `rustdesk-api-strategy-1.1.16-strategy9-linux-amd64.tar.gz` 内已带本文档、安装脚本与 `strategy.html`；其余包的差别见 `README.md` 4.1）
 
 ## 1. 能力来源
 
-客户端（1.5.x 派生版）内置 `src/hbbs_http/sync.rs`：
+能力不靠新增客户端代码，只靠客户端已有的两条逻辑：
+
+**（1）心跳策略通道**（客户端 `src/hbbs_http/sync.rs`）：
 
 - 每 15s 向 `{api}/api/heartbeat` 发 `{id, uuid, ver, conns?, modified_at}`，`modified_at` 取本地 `strategy_timestamp`。
 - 响应可含 `sysinfo` / `disconnect` / `strategy` / `modified_at`。
 - **仅当响应存在 `strategy` 字段**时，才调用 `handle_config_options` 把 `strategy.config_options` 写入本地配置；若某键下发空串且该键内置默认也为空，则删除该键（回落默认）。
 - 服务端因此只能“持续正确下发”，无法依赖一次性推送。
 
-设备级访问控制复用客户端 `src/server/connection.rs` 的 `check_id_whitelist()`：连接建立阶段校验 `id-whitelist`，不通过时回 `Your ID is blocked by the peer` 并上报 `AlarmAuditType::IdWhitelist(10)` 到 `POST /api/audit/alarm`。
+**（2）连接阶段白名单**（客户端 `src/server/connection.rs` 的 `check_id_whitelist()`）：连接建立阶段校验 `id-whitelist`，不通过时回 `Your ID is blocked by the peer` 并上报 `AlarmAuditType::IdWhitelist(10)` 到 `POST /api/audit/alarm`。
 
 ## 2. 下发键
 
@@ -58,9 +61,9 @@
 4. `setConfig` 切 `lazy` → 策略改一次只下发一次。
 5. 删除所有策略（`policy_version` 置 0）→ 心跳返回 `{}`，行为回到升级前。
 
-## 7. 管理端界面
+## 7. 界面
 
-有两种入口，同一套页面、同一套接口：
+两种入口，同一套页面、同一套接口：
 
 1. **后台菜单（推荐）**：`/_admin/#/` → 左侧「系统设置」→「策略同步」，路由 `#/strategy`，内容区同源 iframe 加载页面，自动复用后台登录态（`localStorage.access_token`），不需要二次登录。
 2. **独立页**：`/_admin/strategy.html`，直接打开可用（账号密码登录换 token，或粘贴 api-token）；带 `?embed=1` 时自动收起自身头部，用于菜单内嵌。
@@ -76,11 +79,11 @@ deploy/
   strategy-sync/            服务端侧：安装脚本 + 页面 + 说明
     install.sh              替换 apimain、备份 DB、装 strategy.html
     rollback.sh             回滚二进制与数据
-    README.txt
+    README.txt              包内说明
     strategy.html           策略配置页（单文件，原生 JS）
   admin-frontend/           管理端前端菜单集成
     README.md               补丁说明 + 构建步骤
-    web.patch               对 rustdesk-api-web 的 diff
+    web.patch               前端补丁（diff）
     views/strategy/index.vue 新增页面（web.patch 不含新文件）
     install-admin-frontend.sh / rollback-admin-frontend.sh
 ```
@@ -103,7 +106,7 @@ sha256sum rustdesk-api-strategy-1.1.16-strategy9-linux-amd64.tar.gz   # 47847fb6
 
 - 策略不锁客户端设置 UI，仅靠重复下发强制。
 - `id-whitelist` 超 200 个 ID 时本轮放弃下发。
-- 未登录设备（MUST_LOGIN=N）也会收到全局默认策略，但不入库 peers。
-- 管理端前端为上游 `rustdesk-api-web` 编译产物，升级上游版本后需重新 `git apply` 补丁并重建。
-- CI 里的 `linux-*.tar.gz` 与 `rustdesk-api-server_*.deb` 带的是上游原版前端，**没有策略菜单**，需自行补 `strategy.html` 与前端补丁。
-- Pro 仍独有的能力：设备分组下发 UI 的原生实现、告警推送、策略模板市场、客户端 lock 级强制。
+- 未登录设备（`MUST_LOGIN=N`）也会收到全局默认策略，但不会入库 `peers`。
+- 管理端前端构建于基线 v1.2.0，基线升级后需重新应用本仓 `deploy/admin-frontend/web.patch` 再构建。
+- 多架构包与 `rustdesk-api-server_*.deb` 带的是基础版前端，**没有策略菜单**，需自行补 `strategy.html` 与前端补丁。
+- RustDesk 付费版仍独有的能力：分组下发 UI 的原生实现、告警推送、模板市场、客户端 lock 级强制。
