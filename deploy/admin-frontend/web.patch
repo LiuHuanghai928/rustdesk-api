@@ -1,0 +1,59 @@
+diff --git a/src/router/index.js b/src/router/index.js
+index 7a18b97..26defd7 100644
+--- a/src/router/index.js
++++ b/src/router/index.js
+@@ -112,6 +112,12 @@ export const asyncRoutes = [
+         meta: { title: 'PeerManage', icon: 'Monitor' /*keepAlive: true*/ },
+         component: () => import('@/views/peer/index.vue'),
+       },
++      {
++        path: '/strategy',
++        name: 'Strategy',
++        meta: { title: 'StrategySync', icon: 'Lock' /*keepAlive: true*/ },
++        component: () => import('@/views/strategy/index.vue'),
++      },
+       {
+         path: 'group',
+         name: 'UserGroup',
+diff --git a/src/utils/i18n/en.json b/src/utils/i18n/en.json
+index 386bb16..441bd57 100644
+--- a/src/utils/i18n/en.json
++++ b/src/utils/i18n/en.json
+@@ -531,5 +531,8 @@
+   },
+   "Remark": {
+     "One": "Remark"
++  },
++  "StrategySync": {
++    "One": "Strategy Sync"
+   }
+-}
++}
+diff --git a/src/utils/i18n/zh_CN.json b/src/utils/i18n/zh_CN.json
+index 6264d94..48ae905 100644
+--- a/src/utils/i18n/zh_CN.json
++++ b/src/utils/i18n/zh_CN.json
+@@ -547,5 +547,8 @@
+   },
+   "Remark": {
+     "One": "备注"
++  },
++  "StrategySync": {
++    "One": "策略同步"
+   }
+-}
++}
+diff --git a/src/utils/i18n/zh_TW.json b/src/utils/i18n/zh_TW.json
+index f7bd35d..f9e0ea7 100644
+--- a/src/utils/i18n/zh_TW.json
++++ b/src/utils/i18n/zh_TW.json
+@@ -547,5 +547,8 @@
+   },
+   "Remark": {
+     "One": "備註"
++  },
++  "StrategySync": {
++    "One": "策略同步"
+   }
+-}
++}

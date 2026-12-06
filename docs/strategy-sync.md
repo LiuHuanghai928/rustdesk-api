@@ -37,6 +37,8 @@
 | `sys_settings` | `policy_version`、`strategy_mode` |
 | `audit_alarms` | 客户端告警（kind=10 白名单拦截） |
 
+任何入口（含首个请求即为 create）都会先 `EnsureTables()`，`sync.Once` 保证幂等，不会出现 `no such table: strategies`。
+
 ## 5. 版本号与下发节奏
 
 任何策略/ACL 变更调用 `BumpVersion()` 单调递增 `policy_version`。
@@ -52,10 +54,44 @@
 4. `setConfig` 切 `lazy` → 策略改一次只下发一次。
 5. 删除所有策略（`policy_version` 置 0）→ 心跳返回 `{}`，行为回到升级前。
 
-## 7. 已知边界
+## 7. 管理端界面
+
+有两种入口，同一套页面、同一套接口：
+
+1. **后台菜单（推荐）**：`/_admin/#/` → 左侧「系统设置」→「策略同步」，路由 `#/strategy`，内容区同源 iframe 加载页面，自动复用后台登录态（`localStorage.access_token`），不需要二次登录。
+2. **独立页**：`/_admin/strategy.html`，直接打开可用（账号密码登录换 token，或粘贴 api-token）；带 `?embed=1` 时自动收起自身头部，用于菜单内嵌。
+
+页面能力：策略增删改（常用键下拉带中文含义、JSON 格式化/清空）、策略绑定（账号 / 设备分组 / 单设备，设备表可一键填入 row_id）、访问控制（allow_all + 允许账号 ID + 允许设备 ID，保存后回显生效 `id-whitelist`）、告警列表（按 kind 过滤）、enforce/lazy 全局切换、单设备策略预览。
+
+菜单入口需要对管理端前端做一次集成，见 `deploy/admin-frontend/`。
+
+## 8. 交付物与部署清单
+
+```
+deploy/
+  strategy-sync/            服务端侧：安装脚本 + 页面 + 说明
+    install.sh              替换 apimain、备份 DB、装 strategy.html
+    rollback.sh             回滚二进制与数据
+    README.txt
+    strategy.html           策略配置页（单文件，原生 JS）
+  admin-frontend/           管理端前端菜单集成
+    README.md               补丁说明 + 构建步骤
+    web.patch               对 rustdesk-api-web 的 diff
+    views/strategy/index.vue 新增页面（web.patch 不含新文件）
+    install-admin-frontend.sh / rollback-admin-frontend.sh
+```
+
+部署顺序：
+
+1. 服务端：`tar xzf rustdesk-api-strategy-*.tar.gz && cd rustdesk-api-strategy && DEST_DIR=/opt/rustdesk-api SERVICE=rustdesk-api ./install.sh ./apimain`
+2. 管理端菜单（可选）：构建前端产物 `admin-frontend.tgz` 后，在 `deploy/admin-frontend/` 下执行 `./install-admin-frontend.sh /path/admin-frontend.tgz`
+3. 校验：`curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:21114/_admin/` 与 `/_admin/strategy.html` 均为 200；后台打开「系统设置 → 策略同步」能列出设备。
+4. 回滚：`./rollback-admin-frontend.sh`（前端）、`./rollback.sh`（服务端）
+
+## 9. 已知边界
 
 - 策略不锁客户端设置 UI，仅靠重复下发强制。
 - `id-whitelist` 超 200 个 ID 时本轮放弃下发。
 - 未登录设备（MUST_LOGIN=N）也会收到全局默认策略，但不入库 peers。
-- 管理端仅 JSON 接口，无前端页面；可后续接 API 做 Vue 页面。
-- Pro 仍独有的能力：设备分组下发 UI、审计告警告警推送、策略模板市场、客户端 lock 级强制。
+- 管理端前端为上游 `rustdesk-api-web` 编译产物，升级上游版本后需重新 `git apply` 补丁并重建。
+- Pro 仍独有的能力：设备分组下发 UI 的原生实现、告警推送、策略模板市场、客户端 lock 级强制。
